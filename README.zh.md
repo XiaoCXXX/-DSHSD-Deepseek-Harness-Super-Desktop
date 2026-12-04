@@ -110,27 +110,35 @@ DSH 桌面客户端是 **DeepSeek Harness（DSH）** 的 Windows 桌面宿主程
 
 #### Superagent 栏
 
-[dsh-superagent](https://github.com/deepseek-ai/dsh-superagent-prototype) 是一个**独立的
-DSH profile**（默认名 `superagent`，端口 `3082`），因此它和主服务可以**同时运行**：
-主服务继续服务日常会话，Superagent 在自己的端口上监听 GitHub / Feishu 并执行 Ticket。
+[dsh-superagent](https://github.com/deepseek-ai/dsh-superagent-prototype) 作为 **DSH 的一个模式**
+装进当前 profile：orchestrator 与主服务跑在**同一个 DSH 进程**里，没有独立进程、没有独立端口，
+面板就是 DSH 界面侧栏的 **Superagent** 条目。因此它天然与日常会话共存，不需要「另外再启动一个版本」。
 
-- 面板里只做进程管理：起停、端口、随客户端启动、打开面板；
-- 真正的工作台在它自己的界面里（侧栏的 **Superagent** 项），Sources / Policy / Execution
-  都在那里配置；
-- 「在本窗口打开面板」会把客户端的 DSH 视图切到 Superagent 的端口，切回主服务用悬浮条的服务按钮；
-- 端口**以 `$DSH_HOME/profiles/superagent/cordis.patch.yml` 为准**：客户端改端口时会同步改写该文件，
-  否则 profile 的补丁层会覆盖命令行参数；
-- 未部署该 profile 时，卡片会直接显示「未检测到该 profile」。
+- 控制台这一栏只做只读探测：装没装、profile 名、状态目录在哪；
+- 「进入 DSH 界面」回到 DSH 视图，侧栏的 Superagent 条目就是工作台（Sources / Policy / Execution 都在那里配）；
+- 没装进当前 profile 时，卡片直接说明并给出下一步，不会假装在运行；
+- 它是进程内的插件：改它的设置可能需要重启 DSH 服务（客户端「服务」栏的重启按钮）。
 
-部署步骤（一次性，需要 Node.js、pnpm、git；执行 Ticket 另需 `gh`、`python3`、`tmux`）：
+部署（一次性；执行 Ticket 另需 `gh`、`python3`、`tmux`）：
 
 ```powershell
 git clone https://github.com/deepseek-ai/dsh-superagent-prototype.git D:\src\dsh-superagent
-cd D:\src\dsh-superagent; pnpm install; pnpm build
-dsh superagent --from-default-profile web --dump-config   # 生成 $DSH_HOME\profiles\superagent
-dsh plugin --profile superagent add "link:D:/src/dsh-superagent"
-# 再在 cordis.patch.yml 里写 webserver.port 与 dsh-superagent.stateDir（客户端也会同步端口）
+cd D:\src\dsh-superagent
+pnpm install --node-linker=hoisted   # DSH 的 loader 会重写模块路径，扁平布局最稳
+pnpm build
+
+$prof = "$env:USERPROFILE\.dsh\profiles\web"
+New-Item -ItemType Junction -Path "$prof\node_modules\dsh-superagent" -Target D:\src\dsh-superagent
+# 1) package.json 的 dsh.profile.bundles 里加一行 dsh-superagent
+# 2) cordis.patch.yml 末尾加：
+#      - id: dsh-superagent
+#        config:
+#          stateDir: C:\Users\<你>\.dsh\state\superagent
 ```
+
+> Windows 注意：上游只接受 POSIX 绝对路径，`stateDir` 的校验需要放行盘符形式
+> （`/^(\/|[A-Za-z]:[\\/])/`，见 `src/deployment.ts`）；另外它的数据库锁是 `state\superagent.lock`
+> 目录，进程被强杀后若启动报 `Lock file is already being held`，删掉该目录即可。
 
 界面切换、选项栏开合与按键按下均带有过渡动画，切换主题时颜色为平滑插值。当操作系统请求「减少动
 态效果」时，全部动画会自动关闭。

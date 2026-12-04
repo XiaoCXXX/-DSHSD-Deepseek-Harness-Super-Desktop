@@ -619,86 +619,42 @@ function renderAll({ animateTheme = false } = {}) {
 // ---------------------------------------------------------------- Superagent
 
 /**
- * Superagent 是**另一个 DSH 实例**（独立 profile + 端口），因此这里只反映它的进程状态，
- * 不碰主服务的状态机：主服务在跑、Superagent 停着，是正常情况，反之亦然。
+ * Superagent 作为 DSH 的一个**模式**存在：它跑在主服务那个 DSH 进程里，面板是 DSH 界面
+ * 侧栏的 Superagent 条目。控制台这里只反映「装没装、装在哪」，不再管理任何进程。
  */
 function renderSuperagent() {
   const box = $('saBox')
   if (!box) return
   const sa = (current && current.superagent) || null
-  const state = sa ? String(sa.state || 'stopped') : 'stopped'
+  const installed = Boolean(sa && sa.installed)
+  const active = Boolean(sa && sa.active)
+  // 状态字符串仍走既有契约：装了且在跑 = running，装了没跑 = stopped
+  const state = active ? 'running' : 'stopped'
   box.dataset.state = state
 
-  // 文案按状态契约取值：failed 也回落成「已停止」，颜色由 data-state 表达（§2.10、§3.2）
-  const stateText = sa ? t(`state.${state === 'failed' ? 'stopped' : state}`) : '--'
-
-  // 折叠头徽标 + 状态胶囊：两侧同源，避免出现「徽标在跑、胶囊说停」的分裂感
-  const badge = $('saState')
-  if (badge) {
-    badge.dataset.state = state
-    badge.textContent = stateText
-    badge.title = stateText
-  }
+  const stateText = installed ? t('superagent.modeOn') : t('superagent.modeOff')
   const pill = $('saPill')
   if (pill) {
     pill.dataset.state = state
     pill.title = stateText
   }
   const dot = $('saDot')
-  if (dot) {
-    // .dot 的状态是 class（running/external/starting/stopping），不是 data-state
-    dot.className = state === 'running' || state === 'external' || state === 'starting' || state === 'stopping'
-      ? `dot ${state}`
-      : 'dot'
-  }
+  if (dot) dot.className = active ? 'dot running' : 'dot'
   const label = $('saStateLabel')
   if (label) label.textContent = stateText
 
   const meta = $('saMeta')
   if (meta) {
-    if (!sa) meta.textContent = '—'
-    else if (!sa.deployed) meta.textContent = t('superagent.notDeployed')
-    else if (state === 'running') meta.textContent = sa.url
-    else meta.textContent = t('superagent.profile', { profile: sa.profile, port: sa.port })
+    if (!installed) meta.textContent = t('superagent.notInstalled')
+    else meta.textContent = t('superagent.modeMeta', { profile: sa.profile, dir: sa.stateDir || '—' })
   }
 
-  const running = state === 'running'
-  const busy = state === 'starting' || state === 'stopping'
-  const deployed = Boolean(sa && sa.deployed)
-  if ($('btnSaStart')) $('btnSaStart').disabled = running || busy || !deployed
-  if ($('btnSaStop')) $('btnSaStop').disabled = !running || busy
-  if ($('btnSaRestart')) {
-    $('btnSaRestart').disabled = busy || !deployed
-    $('btnSaRestart').classList.toggle('is-busy', busy)
-  }
-  if ($('btnSaOpenBrowser')) $('btnSaOpenBrowser').disabled = !running
-  if ($('btnSaOpenWindow')) $('btnSaOpenWindow').disabled = !running
+  if ($('btnSaOpen')) $('btnSaOpen').disabled = !active
 
-  const portInput = $('saPort')
-  if (portInput && document.activeElement !== portInput && sa) portInput.value = String(sa.port)
-  if (portInput) portInput.disabled = running || busy
-  if ($('saAutoStart')) $('saAutoStart').checked = Boolean(sa && sa.autoStart)
-
-  // 提示行按 §7.4：失败态用 .hint.error，其余是普通 hint
   const hint = $('saHint')
   if (hint) {
-    let text = t('superagent.hint')
-    let isError = false
-    if (sa && !sa.deployed) text = t('superagent.notDeployed')
-    else if (state === 'running') text = t('superagent.readyHint')
-    else if (state === 'failed' && sa && sa.lastError) {
-      text = sa.lastError
-      isError = true
-    }
-    hint.textContent = text
-    hint.classList.toggle('error', isError)
-  }
-
-  const logBox = $('saLog')
-  if (logBox) {
-    const lines = (sa && Array.isArray(sa.recentLog) ? sa.recentLog : []).slice(-6)
-    logBox.hidden = lines.length === 0 || state === 'stopped'
-    logBox.textContent = lines.join('\n')
+    hint.textContent = installed ? t('superagent.hint') : t('superagent.deployHint')
+    hint.classList.toggle('error', !installed)
   }
 }
 
@@ -905,32 +861,8 @@ function bind() {
   $('optAdoptExternal').addEventListener('change', (e) => api.patchConfig({ adoptExternal: e.target.checked }))
   $('optStopOnQuit').addEventListener('change', (e) => api.patchConfig({ stopServerOnQuit: e.target.checked }))
 
-  // —— Superagent：起停、打开面板、端口与随启动开关
-  $('btnSaStart').addEventListener('click', async () => {
-    await api.superagentStart()
-    afterLayoutChange()
-  })
-  $('btnSaStop').addEventListener('click', async () => {
-    await api.superagentStop()
-    afterLayoutChange()
-  })
-  $('btnSaRestart').addEventListener('click', async () => {
-    await api.superagentRestart()
-    afterLayoutChange()
-  })
-  $('btnSaOpenBrowser').addEventListener('click', () => api.superagentOpen('browser'))
-  $('btnSaOpenWindow').addEventListener('click', () => api.superagentOpen('window'))
-  $('saAutoStart').addEventListener('change', (e) => {
-    api.patchConfig({ superagent: { autoStart: e.target.checked } })
-  })
-  $('saPort').addEventListener('change', (e) => {
-    const port = Number(e.target.value)
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      if (current && current.superagent) e.target.value = String(current.superagent.port)
-      return
-    }
-    api.patchConfig({ superagent: { port } })
-  })
+  // —— Superagent：它跑在 DSH 进程里，这里只有一个「进入 DSH 界面」的入口
+  $('btnSaOpen').addEventListener('click', () => api.setSurface('bar'))
 
   $('optTheme').addEventListener('change', (e) => {
     // 先本地切（带动画），再由主进程同步给 DSH 侧的注入脚本

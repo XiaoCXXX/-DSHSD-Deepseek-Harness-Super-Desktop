@@ -123,29 +123,41 @@ Double-clicking an empty area of the bar toggles it as well; `Esc` collapses it.
 
 #### The Superagent section
 
-[dsh-superagent](https://github.com/deepseek-ai/dsh-superagent-prototype) runs in its **own DSH
-profile** (default `superagent`, port `3082`), so it and the main service can run **at the same
-time**: the main service keeps serving your conversations while Superagent listens to GitHub /
-Feishu and executes Tickets on its own port.
+[dsh-superagent](https://github.com/deepseek-ai/dsh-superagent-prototype) runs as a **mode inside
+DSH**: the orchestrator shares the main service's process, so there is no separate process and no
+separate port, and its panel is the **Superagent** entry in the DSH sidebar. It therefore coexists
+with your normal conversations without launching a second build.
 
-- the section only manages the process: start, stop, port, start-with-client, open the panel;
-- the actual workbench is its own UI (the **Superagent** entry in its sidebar), where Sources,
-  Policy and Execution are configured;
-- "open in this window" points the client's DSH view at the Superagent port; switch back with the
-  service buttons in the bar;
-- the port is authoritative in `$DSH_HOME/profiles/superagent/cordis.patch.yml`; changing it in the
-  client rewrites that file, because the profile patch layer outranks the `--port` argument;
-- when the profile is missing, the section says so instead of pretending to start.
+- the console section only reports it: whether it is installed in the current profile, the profile
+  name, and where its state directory lives;
+- "Open the DSH UI" returns to the DSH view, where the Superagent entry is the workbench (Sources,
+  Policy and Execution are configured there);
+- when the current profile does not ship it, the section says so and gives the next step instead of
+  pretending to run;
+- it is an in-process plugin: changing its settings may need a DSH service restart (the restart
+  button in the console's Service section).
 
 Deploying it (once; needs Node.js, pnpm and git, plus `gh`, `python3` and `tmux` to execute Tickets):
 
 ```powershell
 git clone https://github.com/deepseek-ai/dsh-superagent-prototype.git D:\src\dsh-superagent
-cd D:\src\dsh-superagent; pnpm install; pnpm build
-dsh superagent --from-default-profile web --dump-config   # creates $DSH_HOME\profiles\superagent
-dsh plugin --profile superagent add "link:D:/src/dsh-superagent"
-# then set webserver.port and dsh-superagent.stateDir in cordis.patch.yml
+cd D:\src\dsh-superagent
+pnpm install --node-linker=hoisted   # DSH's loader rewrites module paths; a flat layout is safest
+pnpm build
+
+$prof = "$env:USERPROFILE\.dsh\profiles\web"
+New-Item -ItemType Junction -Path "$prof\node_modules\dsh-superagent" -Target D:\src\dsh-superagent
+# 1) add dsh-superagent to dsh.profile.bundles in package.json
+# 2) append to cordis.patch.yml:
+#      - id: dsh-superagent
+#        config:
+#          stateDir: C:\Users\<you>\.dsh\state\superagent
 ```
+
+> Windows notes: upstream only accepts POSIX absolute paths, so the `stateDir` check has to allow a
+> drive letter (`/^(\/|[A-Za-z]:[\\/])/`, see `src/deployment.ts`). Its database lock is the
+> `state\superagent.lock` directory; if a hard kill leaves it behind, startup reports
+> `Lock file is already being held` — delete that directory.
 
 View switches, section expansion and button presses are animated, and color transitions between themes
 are interpolated. All animation is disabled automatically when the operating system requests reduced
