@@ -904,8 +904,7 @@ body[data-surface="console"] #btnSurfaceConsole:hover:not(:disabled) {
 }
 body[data-surface="console"] #btnSurfaceBar { display: none; }
 
-/* 控制台启动进度条（仅 console 形态显示） */
-body[data-surface="console"] .startup-box {
+/* 控制台启动进度条（仅 console 形态显示） */body[data-surface="console"] .startup-box {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1177,9 +1176,10 @@ body[data-surface="console"] .acc:hover {
 body[data-surface="console"] .acc[data-key="service"]  { grid-column: 1; grid-row: 1; }
 body[data-surface="console"] .acc[data-key="projects"] { grid-column: 1; grid-row: 2; }
 body[data-surface="console"] .acc[data-key="plugins"]  { grid-column: 1; grid-row: 3; }
+body[data-surface="console"] .acc[data-key="superagent"] { grid-column: 1; grid-row: 4; }
 body[data-surface="console"] .acc[data-key="settings"] {
   grid-column: 2;
-  grid-row: 1 / span 3;
+  grid-row: 1 / span 4;
   align-self: stretch;
   display: flex;
   flex-direction: column;
@@ -1195,7 +1195,7 @@ body[data-surface="console"] .acc[data-key="settings"] .settings-footer {
 }
 body[data-surface="console"] .acc[data-key="logs"] {
   grid-column: 1 / -1;
-  grid-row: 4;
+  grid-row: 5;
 }
 
 body[data-surface="console"] .acc-head {
@@ -1229,12 +1229,114 @@ body[data-surface="console"] .logs { height: 260px; }
   body[data-surface="console"] .acc[data-key="service"],
   body[data-surface="console"] .acc[data-key="projects"],
   body[data-surface="console"] .acc[data-key="plugins"],
+  body[data-surface="console"] .acc[data-key="superagent"],
   body[data-surface="console"] .acc[data-key="settings"],
   body[data-surface="console"] .acc[data-key="logs"] {
     grid-column: 1;
     grid-row: auto;
   }
 }
+
+/* ---------------------------------------------------------------- Superagent */
+
+.sa-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sa-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sa-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  flex: none;
+  background: var(--c-text-mute);
+  transition: background-color .2s ease, box-shadow .2s ease;
+}
+.sa-box[data-state="running"] .sa-dot {
+  background: var(--c-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-success) 22%, transparent);
+}
+.sa-box[data-state="starting"] .sa-dot,
+.sa-box[data-state="stopping"] .sa-dot {
+  background: var(--c-warning);
+  animation: pulse-dot 1.3s ease-in-out infinite;
+}
+.sa-box[data-state="failed"] .sa-dot {
+  background: var(--c-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-danger) 20%, transparent);
+}
+.sa-state {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-text);
+  white-space: nowrap;
+}
+.sa-meta {
+  flex: 1;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--c-text-mute);
+  font-family: "SF Mono", "JetBrains Mono", Consolas, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sa-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+  border-top: 0.5px solid var(--c-hairline);
+}
+.sa-fields .field input {
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--c-text);
+  background: var(--c-input-bg);
+  border: 0.5px solid var(--c-hairline-strong);
+  border-radius: 8px;
+  padding: 4px 8px;
+  width: 96px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sa-fields .field input:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 0;
+}
+.sa-log {
+  margin: 0;
+  padding: 7px 9px;
+  max-height: 96px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--c-logs-bg);
+  border: 0.5px solid var(--c-hairline);
+  font: 10px/1.5 "SF Mono", "JetBrains Mono", Consolas, monospace;
+  color: var(--c-text-mute);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+.sa-log[hidden] { display: none; }
+#saState[data-state="running"] {
+  color: var(--c-success);
+  background: var(--c-success-soft);
+  border-color: color-mix(in srgb, var(--c-success) 34%, transparent);
+}
+#saState[data-state="failed"] {
+  color: var(--c-danger);
+  background: var(--c-danger-soft);
+  border-color: color-mix(in srgb, var(--c-danger) 34%, transparent);
+}
+#saState[data-state="running"]::after { content: ""; }
 
 /* ================================================================ 动效 */
 

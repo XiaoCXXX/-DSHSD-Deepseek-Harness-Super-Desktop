@@ -102,17 +102,44 @@ prompts for it on first launch; no configuration file has to be located or edite
 └─────────────────────────────────────┘
 ```
 
-Selecting `⋯` expands the bar into five collapsible sections:
+Selecting `⋯` expands the bar into six collapsible sections:
 
 | Section | Contents |
 |---|---|
 | **Service** | Port, process ID, uptime and working directory; start, stop, restart, open in browser |
 | **Projects** | Project list (working directory and port); create, edit, delete, switch |
 | **Plugins** | Installed plugins with version and UI-layer status; update, uninstall, or install by package name |
+| **Superagent** | The separate dsh-superagent profile: state, start / stop / restart, panel port, start with the client, open the panel in a browser or in this window |
 | **Logs** | Server, client and plugin output; filter, clear, open the log file |
 | **Settings** | Launch at login, automatic service start, theme, language, automatic view switching, environment probe, hide window, exit client |
 
 Double-clicking an empty area of the bar toggles it as well; `Esc` collapses it.
+
+#### The Superagent section
+
+[dsh-superagent](https://github.com/deepseek-ai/dsh-superagent-prototype) runs in its **own DSH
+profile** (default `superagent`, port `3082`), so it and the main service can run **at the same
+time**: the main service keeps serving your conversations while Superagent listens to GitHub /
+Feishu and executes Tickets on its own port.
+
+- the section only manages the process: start, stop, port, start-with-client, open the panel;
+- the actual workbench is its own UI (the **Superagent** entry in its sidebar), where Sources,
+  Policy and Execution are configured;
+- "open in this window" points the client's DSH view at the Superagent port; switch back with the
+  service buttons in the bar;
+- the port is authoritative in `$DSH_HOME/profiles/superagent/cordis.patch.yml`; changing it in the
+  client rewrites that file, because the profile patch layer outranks the `--port` argument;
+- when the profile is missing, the section says so instead of pretending to start.
+
+Deploying it (once; needs Node.js, pnpm and git, plus `gh`, `python3` and `tmux` to execute Tickets):
+
+```powershell
+git clone https://github.com/deepseek-ai/dsh-superagent-prototype.git D:\src\dsh-superagent
+cd D:\src\dsh-superagent; pnpm install; pnpm build
+dsh superagent --from-default-profile web --dump-config   # creates $DSH_HOME\profiles\superagent
+dsh plugin --profile superagent add "link:D:/src/dsh-superagent"
+# then set webserver.port and dsh-superagent.stateDir in cordis.patch.yml
+```
 
 View switches, section expansion and button presses are animated, and color transitions between themes
 are interpolated. All animation is disabled automatically when the operating system requests reduced

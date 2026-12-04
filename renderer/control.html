@@ -222,6 +222,51 @@
         </div>
       </section>
 
+      <section class="acc" data-key="superagent">
+        <button class="acc-head" data-acc="superagent">
+          <svg class="acc-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 2.2 9.7 5l3.3.5-2.4 2.3.6 3.3L8 9.6 4.8 11.1l.6-3.3L3 5.5 6.3 5 8 2.2Z"/>
+            <path d="M3.4 13.2h9.2"/>
+          </svg>
+          <span data-i18n="section.superagent">Superagent</span>
+          <span class="badge" id="saState" data-state="stopped">--</span>
+          <span class="chev" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.2 6.2 8 10l3.8-3.8"/>
+            </svg>
+          </span>
+        </button>
+        <div class="acc-body">
+          <div class="sa-box" id="saBox" data-state="stopped">
+            <div class="sa-head">
+              <span class="sa-dot" aria-hidden="true"></span>
+              <span class="sa-state" id="saStateLabel">--</span>
+              <span class="sa-meta" id="saMeta"></span>
+            </div>
+            <div class="row">
+              <button class="btn tiny primary" id="btnSaStart" data-i18n="superagent.start">启动 Superagent</button>
+              <button class="btn tiny" id="btnSaStop" data-i18n="superagent.stop">停止</button>
+              <button class="btn tiny" id="btnSaRestart" data-i18n="superagent.restart">重启</button>
+            </div>
+            <div class="row">
+              <button class="btn tiny ghost" id="btnSaOpenBrowser" data-i18n="superagent.openBrowser">在浏览器打开面板</button>
+              <button class="btn tiny ghost" id="btnSaOpenWindow" data-i18n="superagent.openWindow">在本窗口打开面板</button>
+            </div>
+            <div class="sa-fields">
+              <label class="field"><span data-i18n="superagent.port">面板端口</span>
+                <input id="saPort" type="number" min="1" max="65535" value="3082" />
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="saAutoStart" />
+                <span data-i18n="superagent.autoStart">启动客户端时一并拉起 Superagent</span>
+              </label>
+            </div>
+            <p class="hint" id="saHint" data-i18n="superagent.hint">独立 profile 与端口，和主服务同时运行；策略在它自己的面板里配置。</p>
+            <pre class="sa-log" id="saLog" hidden></pre>
+          </div>
+        </div>
+      </section>
+
       <section class="acc" data-key="logs">
         <button class="acc-head" data-acc="logs">
           <svg class="acc-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

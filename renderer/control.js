@@ -611,8 +611,70 @@ function renderAll({ animateTheme = false } = {}) {
   renderServer()
   renderProjects()
   renderPlugins()
+  renderSuperagent()
   renderSettings()
   afterLayoutChange()
+}
+
+// ---------------------------------------------------------------- Superagent
+
+/**
+ * Superagent 是**另一个 DSH 实例**（独立 profile + 端口），因此这里只反映它的进程状态，
+ * 不碰主服务的状态机：主服务在跑、Superagent 停着，是正常情况，反之亦然。
+ */
+function renderSuperagent() {
+  const box = $('saBox')
+  if (!box) return
+  const sa = (current && current.superagent) || null
+  const state = sa ? String(sa.state || 'stopped') : 'stopped'
+  box.dataset.state = state
+  const badge = $('saState')
+  if (badge) {
+    badge.dataset.state = state
+    badge.textContent = sa ? t(`state.${state === 'failed' ? 'stopped' : state}`) : '--'
+  }
+  const label = $('saStateLabel')
+  if (label) label.textContent = sa ? t(`state.${state === 'failed' ? 'stopped' : state}`) : '--'
+
+  const meta = $('saMeta')
+  if (meta) {
+    if (!sa) meta.textContent = ''
+    else if (!sa.deployed) meta.textContent = t('superagent.notDeployed')
+    else if (state === 'running') meta.textContent = `${sa.url}`
+    else meta.textContent = t('superagent.profile', { profile: sa.profile, port: sa.port })
+  }
+
+  const running = state === 'running'
+  const busy = state === 'starting' || state === 'stopping'
+  const deployed = Boolean(sa && sa.deployed)
+  if ($('btnSaStart')) $('btnSaStart').disabled = running || busy || !deployed
+  if ($('btnSaStop')) $('btnSaStop').disabled = !running || busy
+  if ($('btnSaRestart')) {
+    $('btnSaRestart').disabled = busy || !deployed
+    $('btnSaRestart').classList.toggle('is-busy', busy)
+  }
+  if ($('btnSaOpenBrowser')) $('btnSaOpenBrowser').disabled = !running
+  if ($('btnSaOpenWindow')) $('btnSaOpenWindow').disabled = !running
+
+  const portInput = $('saPort')
+  if (portInput && document.activeElement !== portInput && sa) portInput.value = String(sa.port)
+  if (portInput) portInput.disabled = running || busy
+  if ($('saAutoStart')) $('saAutoStart').checked = Boolean(sa && sa.autoStart)
+
+  const hint = $('saHint')
+  if (hint) {
+    if (sa && !sa.deployed) hint.textContent = t('superagent.notDeployed')
+    else if (state === 'running') hint.textContent = t('superagent.readyHint')
+    else if (state === 'failed' && sa && sa.lastError) hint.textContent = sa.lastError
+    else hint.textContent = t('superagent.hint')
+  }
+
+  const logBox = $('saLog')
+  if (logBox) {
+    const lines = (sa && Array.isArray(sa.recentLog) ? sa.recentLog : []).slice(-6)
+    logBox.hidden = lines.length === 0 || state === 'stopped'
+    logBox.textContent = lines.join('\n')
+  }
 }
 
 // ---------------------------------------------------------------- 日志
@@ -817,6 +879,33 @@ function bind() {
   $('optOpenUiOnStart').addEventListener('change', (e) => api.patchConfig({ openUiOnStart: e.target.checked }))
   $('optAdoptExternal').addEventListener('change', (e) => api.patchConfig({ adoptExternal: e.target.checked }))
   $('optStopOnQuit').addEventListener('change', (e) => api.patchConfig({ stopServerOnQuit: e.target.checked }))
+
+  // —— Superagent：起停、打开面板、端口与随启动开关
+  $('btnSaStart').addEventListener('click', async () => {
+    await api.superagentStart()
+    afterLayoutChange()
+  })
+  $('btnSaStop').addEventListener('click', async () => {
+    await api.superagentStop()
+    afterLayoutChange()
+  })
+  $('btnSaRestart').addEventListener('click', async () => {
+    await api.superagentRestart()
+    afterLayoutChange()
+  })
+  $('btnSaOpenBrowser').addEventListener('click', () => api.superagentOpen('browser'))
+  $('btnSaOpenWindow').addEventListener('click', () => api.superagentOpen('window'))
+  $('saAutoStart').addEventListener('change', (e) => {
+    api.patchConfig({ superagent: { autoStart: e.target.checked } })
+  })
+  $('saPort').addEventListener('change', (e) => {
+    const port = Number(e.target.value)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      if (current && current.superagent) e.target.value = String(current.superagent.port)
+      return
+    }
+    api.patchConfig({ superagent: { port } })
+  })
 
   $('optTheme').addEventListener('change', (e) => {
     // 先本地切（带动画），再由主进程同步给 DSH 侧的注入脚本

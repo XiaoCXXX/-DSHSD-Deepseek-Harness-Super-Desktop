@@ -91,17 +91,42 @@ DSH 桌面客户端是 **DeepSeek Harness（DSH）** 的 Windows 桌面宿主程
 └────────────────────────────────────┘
 ```
 
-选择 `⋯` 可将悬浮条展开为五个可折叠选项栏：
+选择 `⋯` 可将悬浮条展开为六个可折叠选项栏：
 
 | 选项栏 | 内容 |
 |---|---|
 | **服务** | 端口、进程 ID、已运行时长与工作目录；启动、停止、重启、在浏览器中打开 |
 | **项目** | 项目列表（工作目录与端口）；新建、编辑、删除、切换 |
 | **插件** | 已安装插件及其版本与是否界面层；逐个更新、卸载，亦可按包名安装 |
+| **Superagent** | 独立 profile 的 dsh-superagent：状态、启动 / 停止 / 重启、面板端口、是否随客户端启动、在浏览器或本窗口打开面板 |
 | **日志** | 服务端、客户端、插件三类输出；可筛选、清空、打开日志文件 |
 | **设置** | 开机自启、自动拉起服务、界面主题、界面语言、自动切换界面、环境探测、隐藏窗口、退出客户端 |
 
 双击悬浮条空白区域同样可以开合；展开后按 `Esc` 收起。
+
+#### Superagent 栏
+
+[dsh-superagent](https://github.com/deepseek-ai/dsh-superagent-prototype) 是一个**独立的
+DSH profile**（默认名 `superagent`，端口 `3082`），因此它和主服务可以**同时运行**：
+主服务继续服务日常会话，Superagent 在自己的端口上监听 GitHub / Feishu 并执行 Ticket。
+
+- 面板里只做进程管理：起停、端口、随客户端启动、打开面板；
+- 真正的工作台在它自己的界面里（侧栏的 **Superagent** 项），Sources / Policy / Execution
+  都在那里配置；
+- 「在本窗口打开面板」会把客户端的 DSH 视图切到 Superagent 的端口，切回主服务用悬浮条的服务按钮；
+- 端口**以 `$DSH_HOME/profiles/superagent/cordis.patch.yml` 为准**：客户端改端口时会同步改写该文件，
+  否则 profile 的补丁层会覆盖命令行参数；
+- 未部署该 profile 时，卡片会直接显示「未检测到该 profile」。
+
+部署步骤（一次性，需要 Node.js、pnpm、git；执行 Ticket 另需 `gh`、`python3`、`tmux`）：
+
+```powershell
+git clone https://github.com/deepseek-ai/dsh-superagent-prototype.git D:\src\dsh-superagent
+cd D:\src\dsh-superagent; pnpm install; pnpm build
+dsh superagent --from-default-profile web --dump-config   # 生成 $DSH_HOME\profiles\superagent
+dsh plugin --profile superagent add "link:D:/src/dsh-superagent"
+# 再在 cordis.patch.yml 里写 webserver.port 与 dsh-superagent.stateDir（客户端也会同步端口）
+```
 
 界面切换、选项栏开合与按键按下均带有过渡动画，切换主题时颜色为平滑插值。当操作系统请求「减少动
 态效果」时，全部动画会自动关闭。

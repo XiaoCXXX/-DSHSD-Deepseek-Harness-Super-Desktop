@@ -32,6 +32,7 @@ const {
 const { Config } = require('./lib/config')
 const { Logger } = require('./lib/logger')
 const { ServerManager, probePort } = require('./lib/server-manager')
+const { SuperagentManager } = require('./lib/superagent')
 const { mintSessionCookie, dshHome } = require('./lib/auth-cookie')
 const { findNodeBin, findDshBin, findWhaleAssets } = require('./lib/dsh-locator')
 const { resolveRuntime, resolvePackageDir, bundledPluginDir, profileDir } = require('./lib/runtime')
@@ -91,6 +92,8 @@ const DEFAULT_OVERLAY_SIZE = { width: 268, height: 46 }
 let config
 let logger
 let server
+/** Superagent 实例管理（独立 profile + 端口，与主服务并存） */
+let superagent = null
 let tray = null
 let mainWindow = null
 let dshView = null
@@ -578,6 +581,8 @@ function fullState() {
   return {
     server: serverSnapshot,
     startup: startupSnapshot(),
+    // Superagent：独立的 profile 与进程，可以和主服务同时运行
+    superagent: superagent ? superagent.snapshot() : null,
     // 界面形态：默认启动先进入控制台页面；开启自动模式时跟随服务状态
     surface: currentSurface(serverSnapshot.state),
     // 悬浮栏当前在窗口里的左上角坐标。
@@ -1674,6 +1679,11 @@ function registerIpc() {
   ipcMain.handle('config:patch', (_event, patch) => {
     config.patch(patch || {})
     if (patch && 'openAtLogin' in patch) setOpenAtLogin(Boolean(patch.openAtLogin))
+    // Superagent 端口改了：profile 的补丁层优先于命令行，必须同步写进去才会真的换端口
+    if (patch && patch.superagent && 'port' in patch.superagent && superagent) {
+      superagent.syncProfilePort()
+      pushState()
+    }
     if (patch && 'theme' in patch) syncThemeToDsh(config.all().theme)
     // 语言：一次切换同时作用于本客户端（渲染层重新取词）与 DSH 自身
     if (patch && 'language' in patch) syncLanguageToDsh()
@@ -1752,6 +1762,64 @@ function registerIpc() {
 
   ipcMain.handle('plugins:list', () => listPlugins())
   ipcMain.handle('plugin:run', (_event, payload) => runPluginCommand(payload || {}))
+
+  // ---------------------------------------------------------- Superagent
+
+  ipcMain.handle('superagent:state', () => (superagent ? superagent.snapshot() : null))
+
+  ipcMain.handle('superagent:start', async () => {
+    if (!superagent) return { ok: false, error: 'unavailable' }
+    const project = config.activeProject()
+    const result = await superagent.start({ cwd: project ? project.cwd : undefined })
+    pushState()
+    return { ...result, snapshot: superagent.snapshot() }
+  })
+
+  ipcMain.handle('superagent:stop', async () => {
+    if (!superagent) return { ok: false, error: 'unavailable' }
+    const result = await superagent.stop()
+    pushState()
+    return { ...result, snapshot: superagent.snapshot() }
+  })
+
+  ipcMain.handle('superagent:restart', async () => {
+    if (!superagent) return { ok: false, error: 'unavailable' }
+    const project = config.activeProject()
+    const result = await superagent.restart({ cwd: project ? project.cwd : undefined })
+    pushState()
+    return { ...result, snapshot: superagent.snapshot() }
+  })
+
+  /**
+   * 打开 Superagent 面板。
+   *   'browser' → 交给系统默认浏览器（带令牌的地址）
+   *   'window'  → 在本客户端的 DSH 视图里加载（同一个 partition，cookie 与主界面共享）
+   */
+  ipcMain.handle('superagent:open', async (_event, where) => {
+    if (!superagent) return { ok: false, error: 'unavailable' }
+    const snapshot = superagent.snapshot()
+    if (snapshot.state !== 'running') {
+      return { ok: false, error: tr('quick.notRunning') }
+    }
+    // 与主服务同一套鉴权：有启动令牌就用令牌 URL，否则用凭据库里的密钥自签 cookie
+    // （Superagent profile 与主 profile 共享同一个 $DSH_HOME 凭据，所以自签同样有效）。
+    const { url } = await authenticate(snapshot.port, superagent.token)
+    if (where === 'window') {
+      if (!dshView) return { ok: false, error: 'no view' }
+      dshView.setVisible(true)
+      loadedUiToken = null
+      await dshView.webContents.loadURL(url).catch((error) => {
+        logger.error(tr('log.uiLoadFailed', { message: error.message }))
+      })
+      if (activeSurface() === 'console') {
+        sessionSurface = 'bar'
+        pushState()
+      }
+      return { ok: true, mode: 'window' }
+    }
+    await shell.openExternal(url)
+    return { ok: true, mode: 'browser' }
+  })
 
   ipcMain.handle('balance:refresh', async () => {
     const project = config.activeProject()
@@ -1882,6 +1950,13 @@ app.whenReady().then(async () => {
     logger.info(tr('log.configNormalized'))
   }
   server = new ServerManager({ logger, tr })
+  superagent = new SuperagentManager({
+    config: () => config.all(),
+    runtime: () => resolveRuntime(),
+    logger,
+    tr,
+  })
+  superagent.on('state', () => pushState())
   syncThemeToDsh(config.all().theme)
   // 让 DSH 的界面语言与客户端保持一致（写 settings.yaml，DSH 监听该文件即时生效）
   syncLanguageToDsh()
@@ -1969,6 +2044,14 @@ app.whenReady().then(async () => {
     resetStartupTracking()
   }
 
+  // Superagent 与主服务互不依赖：勾了「随客户端启动」就并行拉起，失败也只记日志，
+  // 不影响主界面（它有自己的状态与按钮）。
+  if (superagent && config.all().superagent && config.all().superagent.autoStart) {
+    superagent.start({ cwd: project ? project.cwd : undefined }).catch((error) => {
+      if (logger) logger.error(tr('log.superagent.spawnFailed', { message: error.message }))
+    })
+  }
+
   pushState()
 })
 
@@ -1981,6 +2064,10 @@ app.on('before-quit', async (event) => {
   quitting = true
   stopBalancePolling()
   stopStartupTicker()
+  if (superagent) {
+    // 只收掉「客户端自己拉起的」那个实例；外部启动的同端口实例不动
+    superagent.dispose().catch(() => {})
+  }
   if (config.all().stopServerOnQuit && server && server.child) {
     event.preventDefault()
     quitAfterStop = true
