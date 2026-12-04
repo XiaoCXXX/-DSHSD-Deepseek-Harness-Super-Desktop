@@ -798,6 +798,23 @@ window.__ModuleLoader__.load({
 							React.createElement('span', { key: 'v', className: 'ths-cellValue ths-cellValueAccent' + effortClass }, shownEffortLabel),
 							React.createElement('span', { key: 'c', className: 'ths-cellChevron' }, React.createElement(IconChevronRight, {}))
 						]),
+						// DSH_PATCH_MODEL_OPTIONS_SLOT
+						// 原生座位会把 conversation.input.model.options 渲染在模型/思考强度两行之后；
+						// 智能体团队协作的开关就注册在这里，接管座位后必须继续渲染它。
+						React.createElement('div', { key: 'model-options', className: 'ths-modelOptionsSlot' }, (() => {
+							if (renderSlot === undefined) return null;
+							try {
+								const slotted = renderSlot('conversation.input.model.options', {
+									locked: Boolean(locked || busy),
+									dismiss: () => close(),
+									reportFailure: (message) => setSelectError(String(message))
+								});
+								return slotted === undefined ? null : slotted;
+							} catch {
+								// 子 slot 不可用不能拖垮模型座位。
+								return null;
+							}
+						})()),
 						rpc !== undefined && React.createElement('div', { key: 'usage', className: 'ths-usageSlot' }, React.createElement(UsageSection, { rpc, t }))
 					]),
 					pane === 'model' && React.createElement(React.Fragment, { key: 'model' }, [
@@ -941,6 +958,11 @@ window.__ModuleLoader__.load({
 					name: 'conversation.input.model',
 					priority: -2,
 					locale: NS,
+					// DSH_PATCH_MODEL_SEAT_CHILDREN 声明子 slot，否则智能体团队协作等注入无处附着
+					children: {
+						'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
+						'conversation.input.model.options': { kind: 'list', scope: 'session' }
+					},
 					inject: (sessionId) => {
 						const directory = models.directoryFor(sessionId);
 						const available = sessions.subagentAddress(sessionId) === undefined;

@@ -24,7 +24,9 @@
     "verify:links": "node tools/run-electron.js tools/verify-links.js",
     "icon": "node tools/run-electron.js tools/make-icon.js",
     "preview": "node tools/run-electron.js tools/preview-overlay.js",
-    "verify:superagent": "node tools/verify-superagent.js"
+    "verify:superagent": "node tools/verify-superagent.js",
+    "patch:enhanced-model-options": "node tools/patch-enhanced-model-options.js",
+    "check:team-toggle": "node tools/run-electron.js tools/check-team-toggle.js 3080"
   },
   "author": "",
   "license": "MIT",
