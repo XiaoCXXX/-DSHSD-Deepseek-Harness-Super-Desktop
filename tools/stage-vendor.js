@@ -8,7 +8,7 @@
 // 不再从 GitHub 拉取任何第三方插件。
 //
 // 可通过环境变量覆盖：
-//   DSH_VERSION   要打包的 @deepseek-ai/dsh 版本（默认 0.2.1-rc.2）
+//   DSH_VERSION   要打包的 @deepseek-ai/dsh 版本（默认 0.2.2-rc.5）
 //
 // 注意：上游目前**从未发布过正式版**（没有无后缀的 X.Y.Z），npm 的 latest
 // 标签本身就是一个 rc，所以这里钉的就是 latest 指向的那个版本。
@@ -18,11 +18,12 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { patchDshRoot } = require('./patch-vendor-console')
+const { applyDshPatches } = require('../lib/vendor-patch')
 
 const ROOT = path.resolve(__dirname, '..')
 const VENDOR_DSH = path.join(ROOT, 'vendor', 'dsh')
 const VENDOR_PLUGINS = path.join(ROOT, 'vendor', 'plugins')
-const DSH_VERSION = process.env.DSH_VERSION || '0.2.1-rc.2'
+const DSH_VERSION = process.env.DSH_VERSION || '0.2.2-rc.5'
 /**
  * 已被取代的插件名：它们的源码已经不在仓库里，但老版本构建可能把它们留在 vendor/。
  * 留着会被打进安装包并重新启用，用户机器上就会出现两个挂件。
@@ -367,6 +368,10 @@ try {
   // 桌面客户端的 DSH 跑在 Electron（无控制台的 GUI 进程）里，不补这个标志的话
   // 每条 shell 命令都会弹出一个可见的控制台窗口。
   patchDshRoot(VENDOR_DSH, log)
+  // 运行时补丁：会话日志 dispose 后的 openState 复位（0.2.2 上游仍未修），
+  // 以及老版本认识较新版本的 job/* 事件（0.2.2 已内置，会自动跳过）。
+  // 见 lib/vendor-patch.js。
+  applyDshPatches(VENDOR_DSH, log)
   pruneVendorDsh()
   removeLegacyVendored()
   ensureOwnPlugins()

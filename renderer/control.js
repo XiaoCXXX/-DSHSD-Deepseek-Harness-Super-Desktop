@@ -11,14 +11,18 @@ const api = window.dshClient
 const { t, applyStatic, setMessages } = window.__dshI18n
 const $ = (id) => document.getElementById(id)
 
-const WHALE_SPEC = 'github:MeteorNOX/DeepSeek-Balance-Whale-Widget'
+// 随包分发的宠物插件。旧名字 dsh-whale-widget 会被客户端在启动时清理掉，
+// 所以「安装」按钮必须用新名字，否则装完下一次启动就被删了。
+const PET_NAME = 'dsh-desktop-pet'
 
 let current = null
 let logBuffer = []
 let logFilter = 'all'
 let lastSize = { width: 0, height: 0 }
 let lastLanguage = ''
+let editingProject = false
 const MAX_LOG_LINES = 800
+const isConsole = () => document.body.dataset.surface === 'console'
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -76,7 +80,10 @@ const COLLAPSE_MS = 180
  * 否则视图会立刻缩到悬浮条大小，看不出过渡。
  */
 function setExpanded(expanded) {
+  // 控制台形态铺满窗口、面板常驻展开，禁止被快捷键/双击/托盘命令意外收起成白屏
+  if (isConsole()) return
   const panel = $('panel')
+  const toggle = $('btnToggle')
   clearTimeout(setExpanded._timer)
 
   if (expanded) {
@@ -84,8 +91,9 @@ function setExpanded(expanded) {
     // 强制一次重排，保证从「隐藏」到「可见」之间真的产生过渡
     void panel.offsetHeight
     panel.classList.remove('panel-leaving')
-    $('btnToggle').textContent = '×'
-    $('btnToggle').title = t('bar.collapse')
+    toggle.classList.add('is-open')
+    toggle.setAttribute('aria-expanded', 'true')
+    toggle.title = t('bar.collapse')
   } else {
     panel.classList.add('panel-leaving')
     setExpanded._timer = setTimeout(() => {
@@ -93,8 +101,9 @@ function setExpanded(expanded) {
       panel.classList.remove('panel-leaving')
       afterLayoutChange()
     }, COLLAPSE_MS)
-    $('btnToggle').textContent = '⋯'
-    $('btnToggle').title = t('bar.expand')
+    toggle.classList.remove('is-open')
+    toggle.setAttribute('aria-expanded', 'false')
+    toggle.title = t('bar.expand')
   }
   afterLayoutChange()
 }
@@ -106,6 +115,8 @@ function isExpanded() {
 function bindAccordion() {
   for (const head of document.querySelectorAll('.acc-head')) {
     head.addEventListener('click', () => {
+      // 控制台形态下各卡片常驻展开，点击标题不折叠（避免隐藏内容且无箭头恢复）
+      if (isConsole()) return
       head.closest('.acc').classList.toggle('open')
       afterLayoutChange()
     })
@@ -126,6 +137,7 @@ function applySurface() {
   const back = $('btnLeaveBubble')
   if (back) back.hidden = !inBubble
   const changed = next !== lastSurface
+  document.documentElement.dataset.surface = next
   document.body.dataset.surface = next
   if (next === 'console') {
     const panel = $('panel')
@@ -137,6 +149,12 @@ function applySurface() {
     clearTimeout(setExpanded._timer)
     $('panel').classList.add('hidden')
     $('panel').classList.remove('panel-leaving')
+    const toggle = $('btnToggle')
+    if (toggle) {
+      toggle.classList.remove('is-open')
+      toggle.setAttribute('aria-expanded', 'false')
+      toggle.title = t('bar.expand')
+    }
   }
   if (changed && lastSurface !== '') {
     document.body.classList.add('surface-anim')
@@ -155,7 +173,10 @@ function applyTheme(animate = false) {
     clearTimeout(applyTheme._timer)
     applyTheme._timer = setTimeout(() => document.body.classList.remove('theme-anim'), 340)
   }
+  document.documentElement.dataset.theme = next
   document.body.dataset.theme = next
+  const scheme = getComputedStyle(document.body).colorScheme
+  if (scheme) document.documentElement.style.colorScheme = scheme
 }
 
 function renderThemes() {
@@ -191,17 +212,27 @@ function renderLanguages() {
 
 function renderBar() {
   const snapshot = current.server
+  const pill = $('statusPill')
+  if (pill) pill.dataset.state = snapshot.state
+  $('bar').dataset.state = snapshot.state
   $('dot').className = `dot ${snapshot.state}`
   $('barState').textContent = t(`state.${snapshot.state}`)
-  $('barBalance').textContent = current.balance
+  const sub = $('consoleSub')
+  if (sub) {
+    sub.textContent = snapshot.state === 'stopped' ? t('app.consoleSub') : t('app.consoleSubActive')
+  }
+  const balEl = $('barBalance')
+  balEl.textContent = current.balance
     ? `${current.balance.currency || ''} ${fmtMoney(current.balance.totalBalance)}`.trim()
     : '--'
+  balEl.classList.toggle('has-value', Boolean(current.balance))
 
   const busy = snapshot.state === 'starting' || snapshot.state === 'stopping'
   const active = snapshot.state === 'running' || snapshot.state === 'external'
   $('btnQuickStart').disabled = active || busy
   $('btnQuickStop').disabled = !active || busy
   $('btnQuickRestart').disabled = busy
+  $('btnQuickRestart').classList.toggle('is-busy', busy)
 }
 
 function renderServer() {
@@ -213,11 +244,19 @@ function renderServer() {
   if (snapshot.cwd) bits.push(snapshot.cwd)
   $('serverMeta').textContent = bits.join('  ·  ') || '—'
 
+  const statPort = $('statPort')
+  const statUptime = $('statUptime')
+  const statPid = $('statPid')
+  if (statPort) statPort.textContent = snapshot.port ? `:${snapshot.port}` : '--'
+  if (statUptime) statUptime.textContent = snapshot.startedAt ? formatUptime(snapshot.startedAt) : '--'
+  if (statPid) statPid.textContent = snapshot.pid ? String(snapshot.pid) : '--'
+
   const busy = snapshot.state === 'starting' || snapshot.state === 'stopping'
   const active = snapshot.state === 'running' || snapshot.state === 'external'
   $('btnStart').disabled = active || busy
   $('btnStop').disabled = !active || busy
   $('btnRestart').disabled = busy
+  $('btnRestart').classList.toggle('is-busy', busy)
   $('btnBrowser').disabled = !active
 
   const hint = $('serverHint')
@@ -236,7 +275,10 @@ function renderServer() {
   }
 }
 
-function renderProjects() {
+function renderProjects(force = false) {
+  // 正在编辑/新建项目时跳过状态推送触发的重绘，避免把用户未保存的表单输入冲掉
+  if (editingProject && !force) return
+  editingProject = false
   const host = $('projects')
   const { projects, activeProjectId } = current.config
   host.innerHTML = ''
@@ -266,6 +308,7 @@ function renderProjects() {
 }
 
 function editProject(row, project) {
+  editingProject = true
   row.innerHTML = `
     <div class="editor">
       <input data-field="name" placeholder="${escapeHtml(t('projects.field.name'))}" value="${escapeHtml(project.name)}" />
@@ -280,6 +323,18 @@ function editProject(row, project) {
       </div>
     </div>`
   const input = (field) => row.querySelector(`[data-field="${field}"]`)
+  const cancelEdit = () => { editingProject = false; renderProjects(true); afterLayoutChange() }
+  const saveEdit = async () => {
+    const port = Number(input('port').value)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) { input('port').focus(); return }
+    editingProject = false
+    await api.upsertProject({
+      id: project.id,
+      name: input('name').value.trim() || t('projects.untitled'),
+      cwd: input('cwd').value.trim(),
+      port,
+    })
+  }
   input('name').focus()
   afterLayoutChange()
 
@@ -287,17 +342,72 @@ function editProject(row, project) {
     const picked = await api.pickDirectory()
     if (picked) input('cwd').value = picked
   })
-  row.querySelector('[data-act="cancel"]').addEventListener('click', () => { renderProjects(); afterLayoutChange() })
-  row.querySelector('[data-act="save"]').addEventListener('click', async () => {
-    const port = Number(input('port').value)
-    if (!Number.isInteger(port) || port < 1 || port > 65535) { input('port').focus(); return }
-    await api.upsertProject({
-      id: project.id,
-      name: input('name').value.trim() || t('projects.untitled'),
-      cwd: input('cwd').value.trim(),
-      port,
-    })
+  row.querySelector('[data-act="cancel"]').addEventListener('click', cancelEdit)
+  row.querySelector('[data-act="save"]').addEventListener('click', saveEdit)
+  row.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); saveEdit() }
+    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelEdit() }
   })
+}
+
+// ---------------------------------------------------------------- 插件命令反馈
+
+/**
+ * 插件面板的状态行。
+ *
+ * 插件命令是一次 pnpm + GitHub 的长操作，成功和失败都得在界面上说出来：
+ * 以前这里把 api.pluginRun() 的返回值直接丢掉，失败时用户看到的就是「点了没反应」，
+ * 于是看起来就是「装插件这个功能坏了」。
+ */
+function pluginStatusNode() {
+  let node = $('pluginStatus')
+  if (node) return node
+  node = document.createElement('p')
+  node.id = 'pluginStatus'
+  node.className = 'hint plugin-status'
+  const section = document.querySelector('.acc[data-key="plugins"]')
+  const hint = section ? section.querySelector('.hint') : null
+  if (hint && hint.parentNode) hint.parentNode.insertBefore(node, hint)
+  else if (section) {
+    const body = section.querySelector('.acc-body')
+    if (body) body.appendChild(node)
+  }
+  return node
+}
+
+const PLUGIN_TONE_COLOR = { busy: '', ok: 'var(--c-success)', error: 'var(--c-danger)' }
+
+function setPluginStatus(text, tone) {
+  const node = pluginStatusNode()
+  if (!node) return
+  node.textContent = text || ''
+  node.style.color = PLUGIN_TONE_COLOR[tone] || ''
+  afterLayoutChange()
+}
+
+/** 跑一次插件命令，并把结果写在面板上（成功、失败都要说）。 */
+async function runPlugin(payload) {
+  setPluginStatus(t('plugins.running'), 'busy')
+  let result
+  try {
+    result = await api.pluginRun(payload)
+  } catch (error) {
+    result = { ok: false, detail: (error && error.message) || String(error) }
+  }
+  // 命令会改 profile 清单：重新取一次状态，让插件列表跟着变
+  try {
+    current = await api.getState()
+    renderPlugins()
+  } catch {
+    /* 取不到状态就保持原样，至少状态行还能说明结果 */
+  }
+  if (result && result.ok) {
+    setPluginStatus(t('plugins.done'), 'ok')
+  } else {
+    const raw = result && (result.detail || result.error || (result.code !== undefined ? `code=${result.code}` : ''))
+    setPluginStatus(t('plugins.failed', { detail: raw ? String(raw).slice(0, 300) : '?' }), 'error')
+  }
+  return result
 }
 
 function renderPlugins() {
@@ -306,16 +416,16 @@ function renderPlugins() {
   $('pluginCount').textContent = String(list.length)
   host.innerHTML = ''
 
-  if (!list.some((plugin) => plugin.whale)) {
+  if (!list.some((plugin) => plugin.name === PET_NAME)) {
     const row = document.createElement('div')
     row.className = 'plugin'
     row.innerHTML = `
       <div class="info">
-        <div class="name">dsh-whale-widget</div>
+        <div class="name">${escapeHtml(PET_NAME)}</div>
         <div class="sub">${escapeHtml(t('plugins.notInstalled'))}</div>
       </div>
       <div class="row-actions"><button class="btn tiny primary" data-act="install">${escapeHtml(t('plugins.install'))}</button></div>`
-    row.querySelector('[data-act="install"]').addEventListener('click', () => api.pluginRun({ mode: 'install', spec: WHALE_SPEC }))
+    row.querySelector('[data-act="install"]').addEventListener('click', () => runPlugin({ mode: 'install' }))
     host.appendChild(row)
   }
 
@@ -334,8 +444,8 @@ function renderPlugins() {
         <button class="btn tiny" data-act="update">${escapeHtml(t('plugins.update'))}</button>
         <button class="btn tiny danger" data-act="remove">${escapeHtml(t('plugins.uninstall'))}</button>
       </div>`
-    row.querySelector('[data-act="update"]').addEventListener('click', () => api.pluginRun({ mode: 'update', name: plugin.name }))
-    row.querySelector('[data-act="remove"]').addEventListener('click', () => api.pluginRun({ mode: 'remove', name: plugin.name }))
+    row.querySelector('[data-act="update"]').addEventListener('click', () => runPlugin({ mode: 'update', name: plugin.name }))
+    row.querySelector('[data-act="remove"]').addEventListener('click', () => runPlugin({ mode: 'remove', name: plugin.name }))
     host.appendChild(row)
   }
   afterLayoutChange()
@@ -349,12 +459,13 @@ function renderSettings() {
   $('optStopOnQuit').checked = Boolean(current.config.stopServerOnQuit)
   $('optAutoSurface').checked = Boolean(current.config.autoSurface)
 
+  const resolved = current.resolved || {}
   const rows = [
-    ['node', current.resolved.node, Boolean(current.resolved.node)],
-    ['dsh', current.resolved.dsh, Boolean(current.resolved.dsh)],
-    [t('env.whaleAssets'), current.resolved.whaleAssets, Boolean(current.resolved.whaleAssets)],
-    ['DSH_HOME', current.resolved.dshHome, true],
-    [t('env.uiUrl'), current.resolved.uiUrl, true],
+    ['node', resolved.node, Boolean(resolved.node)],
+    ['dsh', resolved.dsh, Boolean(resolved.dsh)],
+    [t('env.whaleAssets'), resolved.whaleAssets, Boolean(resolved.whaleAssets)],
+    ['DSH_HOME', resolved.dshHome, Boolean(resolved.dshHome)],
+    [t('env.uiUrl'), resolved.uiUrl, Boolean(resolved.uiUrl)],
   ]
   $('env').innerHTML = rows
     .map(([label, value, ok]) => `<dt>${escapeHtml(label)}</dt><dd class="${ok ? '' : 'bad'}">${escapeHtml(value || t('common.notFound'))}</dd>`)
@@ -391,6 +502,103 @@ function renderQuickAsk() {
   }
 }
 
+// ---------------------------------------------------------------- 启动进度条
+
+const STEP_INDEX = {
+  prepare: 0,
+  probe: 0,
+  spawn: 1,
+  booting: 1,
+  mounting: 2,
+  'loading-ui': 3,
+  ready: 4,
+  adopted: 4,
+}
+
+function inferStartupFallback() {
+  const state = current && current.server ? current.server.state : 'stopped'
+  if (state === 'running') return { active: false, phase: 'ready', percent: 100, detail: '', elapsedMs: 0, finishedMs: 0, slowHint: false }
+  if (state === 'external') return { active: false, phase: 'adopted', percent: 100, detail: '', elapsedMs: 0, finishedMs: 0, slowHint: false }
+  if (state === 'starting') return { active: true, phase: 'booting', percent: 45, detail: '', elapsedMs: 0, finishedMs: 0, slowHint: false }
+  return { active: false, phase: 'idle', percent: 0, detail: '', elapsedMs: 0, finishedMs: 0, slowHint: false }
+}
+
+function renderStartup(override) {
+  const box = $('startupBox')
+  if (!box) return
+  const data = override || (current && current.startup) || inferStartupFallback()
+  const phase = String(data.phase || 'idle')
+  const pct = Math.max(0, Math.min(100, Math.round(Number(data.percent) || 0)))
+  const visualState = phase === 'error'
+    ? 'error'
+    : (phase === 'ready' || phase === 'adopted')
+      ? 'ready'
+      : data.active
+        ? 'active'
+        : 'idle'
+
+  box.dataset.phase = phase
+  box.dataset.state = visualState
+
+  const labelEl = $('startupLabel')
+  const labelKey = `startup.phase.${phase}`
+  const labelText = t(labelKey)
+  if (labelEl) labelEl.textContent = labelText === labelKey ? t('startup.phase.booting') : labelText
+
+  const pctEl = $('startupPct')
+  if (pctEl) pctEl.textContent = `${pct}%`
+
+  const barEl = $('startupBar')
+  if (barEl) barEl.setAttribute('aria-valuenow', String(pct))
+  const fillEl = $('startupFill')
+  if (fillEl) fillEl.style.width = `${pct}%`
+
+  const elapsedEl = $('startupElapsed')
+  if (elapsedEl) {
+    const ms = Number(data.active ? data.elapsedMs : data.finishedMs) || 0
+    if (ms > 0 && (data.active || visualState === 'ready' || visualState === 'error')) {
+      const sec = (ms / 1000).toFixed(1)
+      elapsedEl.textContent = data.active ? t('startup.elapsed', { sec }) : t('startup.doneElapsed', { sec })
+    } else {
+      elapsedEl.textContent = ''
+    }
+  }
+
+  // 步骤芯片状态：prepare -> booting -> mounting -> ui
+  const steps = document.querySelectorAll('#startupSteps .startup-step')
+  const activeIdx = phase === 'error'
+    ? Math.min(3, Math.max(0, Math.floor(pct / 26)))
+    : (STEP_INDEX[phase] ?? -1)
+  steps.forEach((step, idx) => {
+    step.classList.remove('is-done', 'is-active', 'is-error')
+    if (visualState === 'ready') {
+      step.classList.add('is-done')
+    } else if (visualState === 'error') {
+      if (idx < activeIdx) step.classList.add('is-done')
+      else if (idx === activeIdx) step.classList.add('is-error')
+    } else if (visualState === 'active') {
+      if (idx < activeIdx) step.classList.add('is-done')
+      else if (idx === activeIdx) step.classList.add('is-active')
+    }
+  })
+
+  const detailEl = $('startupDetail')
+  if (detailEl) {
+    if (data.slowHint && data.active) {
+      detailEl.hidden = false
+      detailEl.className = 'startup-detail is-slow'
+      detailEl.textContent = t('startup.slowHint')
+    } else if (data.detail && (visualState === 'active' || visualState === 'error')) {
+      detailEl.hidden = false
+      detailEl.className = 'startup-detail'
+      detailEl.textContent = data.detail
+    } else {
+      detailEl.hidden = true
+      detailEl.textContent = ''
+    }
+  }
+}
+
 function renderAll({ animateTheme = false } = {}) {
   if (!current) return
   applyTheme(animateTheme)
@@ -399,6 +607,7 @@ function renderAll({ animateTheme = false } = {}) {
   renderQuickAsk()
   applySurface()
   renderBar()
+  renderStartup()
   renderServer()
   renderProjects()
   renderPlugins()
@@ -409,12 +618,22 @@ function renderAll({ animateTheme = false } = {}) {
 // ---------------------------------------------------------------- 日志
 
 function logLineHtml(line) {
-  return `<span class="ts">${escapeHtml(line.at)}</span> <span class="src-${escapeHtml(line.source)}">[${escapeHtml(line.source)}]</span> ${escapeHtml(line.text)}\n`
+  return `<div class="log-line"><span class="ts">${escapeHtml(line.at)}</span> <span class="src src-${escapeHtml(line.source)}">[${escapeHtml(line.source)}]</span> <span class="msg">${escapeHtml(line.text)}</span>\n</div>`
+}
+
+function updateLogCount(count) {
+  const badge = $('logCount')
+  if (badge) badge.textContent = String(count)
 }
 
 function renderLogs() {
   const host = $('logs')
   const lines = logFilter === 'all' ? logBuffer : logBuffer.filter((line) => line.source === logFilter)
+  updateLogCount(lines.length)
+  if (lines.length === 0) {
+    host.innerHTML = `<div class="log-empty">${escapeHtml(t('logs.empty'))}</div>`
+    return
+  }
   host.innerHTML = lines.map(logLineHtml).join('')
   host.scrollTop = host.scrollHeight
 }
@@ -424,9 +643,12 @@ function appendLog(line) {
   if (logBuffer.length > MAX_LOG_LINES) logBuffer.splice(0, logBuffer.length - MAX_LOG_LINES)
   if (logFilter !== 'all' && line.source !== logFilter) return
   const host = $('logs')
+  const empty = host.querySelector('.log-empty')
+  if (empty) empty.remove()
   const atBottom = host.scrollHeight - host.scrollTop - host.clientHeight < 60
   host.insertAdjacentHTML('beforeend', logLineHtml(line))
-  while (host.childNodes.length > MAX_LOG_LINES) host.removeChild(host.firstChild)
+  while (host.children.length > MAX_LOG_LINES) host.removeChild(host.firstElementChild)
+  updateLogCount(host.children.length)
   if (atBottom) host.scrollTop = host.scrollHeight
 }
 
@@ -578,6 +800,11 @@ function bind() {
   })
 
   $('btnAddProject').addEventListener('click', () => {
+    if (editingProject) {
+      const existing = $('projects').querySelector('.editor input')
+      if (existing) existing.focus()
+      return
+    }
     const host = $('projects')
     const row = document.createElement('div')
     row.className = 'project'
@@ -605,8 +832,15 @@ function bind() {
   $('btnPluginInstallSpec').addEventListener('click', async () => {
     const spec = $('pluginSpec').value.trim()
     if (!spec) { $('pluginSpec').focus(); return }
-    await api.pluginRun({ mode: 'install', spec })
-    $('pluginSpec').value = ''
+    const result = await runPlugin({ mode: 'install', spec })
+    // 只有成功才清空：失败时留着，方便改一下再试
+    if (result && result.ok) $('pluginSpec').value = ''
+  })
+  $('pluginSpec').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      $('btnPluginInstallSpec').click()
+    }
   })
 
   $('btnLogClear').addEventListener('click', async () => {
@@ -628,11 +862,15 @@ function bind() {
   $('btnHideWindow').addEventListener('click', () => api.hideWindow())
   $('btnQuit').addEventListener('click', () => api.quit())
 
-  // 点击悬浮条空白处也可展开
-  $('bar').addEventListener('dblclick', () => setExpanded(!isExpanded()))
+  // 点击悬浮条空白处也可展开（仅悬浮条形态，控制台形态面板常驻展开）
+  $('bar').addEventListener('dblclick', (event) => {
+    if (isConsole()) return
+    if (event.target.closest('button, .drag-handle')) return
+    setExpanded(!isExpanded())
+  })
 
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && isExpanded()) setExpanded(false)
+    if (event.key === 'Escape' && !isConsole() && isExpanded()) setExpanded(false)
   })
 }
 
@@ -644,16 +882,26 @@ async function main() {
   bindAccordion()
   $('panel').querySelector('.acc[data-key="service"]').classList.add('open')
 
-  const payload = await api.i18nMessages()
+  // 并行拉取词典、初始状态与日志，显著缩短控制台首屏就绪时间
+  const [payload, lines, initialState] = await Promise.all([
+    api.i18nMessages(),
+    api.logsTail(),
+    api.getState(),
+  ])
   setMessages(payload.language, payload.messages)
   lastLanguage = payload.language
   applyStatic()
 
-  const lines = await api.logsTail()
   logBuffer = Array.isArray(lines) ? lines.slice(-MAX_LOG_LINES) : []
   renderLogs()
 
   api.onLog((line) => appendLog(line))
+  if (typeof api.onStartup === 'function') {
+    api.onStartup((progress) => {
+      if (current) current.startup = progress
+      renderStartup(progress)
+    })
+  }
   api.onBalance((value) => {
     if (!current) return
     current.balance = value
@@ -673,13 +921,14 @@ async function main() {
     renderAll({ animateTheme: themeChanged })
   })
   api.onOverlayCommand((command) => {
+    if (isConsole()) return
     if (command === 'toggle') setExpanded(!isExpanded())
     else if (command === 'expand') setExpanded(true)
     else if (command === 'collapse') setExpanded(false)
   })
 
-  current = await api.getState()
-  if (current.overlayPos) overlayPos = current.overlayPos
+  current = initialState
+  if (current && current.overlayPos) overlayPos = current.overlayPos
   renderAll()
 
   new ResizeObserver(reportSize).observe(document.body)
@@ -701,6 +950,11 @@ window.__dshControl = {
     current = { ...(current || {}), config: { ...((current && current.config) || {}), theme: id } }
     applyTheme(true)
     return document.body.dataset.theme
+  },
+  setStartup(progress) {
+    if (current) current.startup = progress
+    renderStartup(progress)
+    return $('startupBox') ? $('startupBox').dataset.phase : null
   },
   async setLanguage(id) {
     await api.patchConfig({ language: id })

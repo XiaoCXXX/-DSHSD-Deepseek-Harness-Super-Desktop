@@ -1,11 +1,17 @@
-/* 全屏框选层。
+/* 全屏框选层（对齐 DSH 原生美术规范）。
  *
- * 只有四个矩形遮罩 + 一个选择框，没有图片资源：
+ * 只有四个矩形遮罩、辅助十字线、毛玻璃提示胶囊与高亮选择框，没有图片资源：
  * 真正的裁剪在主进程里用「弹出这一层之前」抓好的那帧图做，
  * 所以这一层长什么样都不会影响截图结果。
  */
 
 * { box-sizing: border-box; }
+
+@supports (corner-shape: superellipse(1.5)) {
+  *, *::before, *::after {
+    corner-shape: superellipse(1.5);
+  }
+}
 
 html, body {
   margin: 0;
@@ -16,68 +22,149 @@ html, body {
   cursor: crosshair;
   user-select: none;
   -webkit-user-select: none;
-  font: 12.5px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  font: 12.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* 遮罩：盖住选择区以外的部分，留出中间那块「亮」的 */
+/* 遮罩：盖住选择区以外的部分，留出中间亮区 */
 .mask {
   position: fixed;
-  background: rgba(10, 14, 26, .45);
+  background: rgba(11, 16, 28, .48);
   pointer-events: none;
 }
 
+/* 瞄准十字辅助线 */
+.guide {
+  position: fixed;
+  pointer-events: none;
+  background: rgba(86, 134, 254, .48);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, .22);
+}
+.guide[hidden] { display: none; }
+.guide-x {
+  left: 0;
+  right: 0;
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+.guide-y {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+
+/* 选择框：DSH 品牌蓝高亮描边 + 内嵌细白高光 */
 .sel {
   position: fixed;
   pointer-events: none;
-  border: 1px solid rgba(255, 255, 255, .95);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .35), 0 0 18px rgba(0, 0, 0, .28);
+  border: 1.5px solid #5686FE;
+  border-radius: 2px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .58),
+    0 0 0 1px rgba(11, 16, 28, .42),
+    0 8px 28px rgba(11, 16, 28, .32),
+    0 0 16px rgba(86, 134, 254, .22);
 }
 .sel[hidden] { display: none; }
 
-/* 四角手柄：只是视觉提示，不参与交互（整块区域都能拖） */
+/* 大选区时显示极淡的三分构图辅助线 */
+.sel.show-grid {
+  background-image:
+    linear-gradient(to right, transparent calc(33.333% - 0.5px), rgba(255, 255, 255, .18) 33.333%, transparent calc(33.333% + 0.5px),
+                    transparent calc(66.666% - 0.5px), rgba(255, 255, 255, .18) 66.666%, transparent calc(66.666% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(33.333% - 0.5px), rgba(255, 255, 255, .18) 33.333%, transparent calc(33.333% + 0.5px),
+                    transparent calc(66.666% - 0.5px), rgba(255, 255, 255, .18) 66.666%, transparent calc(66.666% + 0.5px));
+}
+
+/* 四角手柄：白心蓝环视觉锚点 */
 .sel .h {
   position: absolute;
-  width: 7px;
-  height: 7px;
-  background: #fff;
-  border-radius: 1px;
+  width: 9px;
+  height: 9px;
+  background: #FFFFFF;
+  border: 1.5px solid #4176E6;
+  border-radius: 50%;
+  corner-shape: round;
+  box-shadow: 0 1px 4px rgba(11, 16, 28, .42);
 }
-.sel .tl { left: -4px; top: -4px; }
-.sel .tr { right: -4px; top: -4px; }
-.sel .bl { left: -4px; bottom: -4px; }
-.sel .br { right: -4px; bottom: -4px; }
+.sel .tl { left: -5px; top: -5px; }
+.sel .tr { right: -5px; top: -5px; }
+.sel .bl { left: -5px; bottom: -5px; }
+.sel .br { right: -5px; bottom: -5px; }
 
-/* 尺寸读数：贴在选择框外侧，空间不够时翻到里面 */
+/* 尺寸读数：DSH 暗色毛玻璃胶囊 */
 .sel .size {
   position: absolute;
-  left: 0;
-  top: -24px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: rgba(18, 22, 38, .92);
-  color: #fff;
+  left: -1px;
+  top: -30px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(15, 17, 23, .88);
+  backdrop-filter: blur(18px) saturate(155%);
+  border: 0.5px solid rgba(255, 255, 255, .18);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .34), 0 1px 3px rgba(0, 0, 0, .2);
+  color: #F9FAFB;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.sel.flip-y .size { top: auto; bottom: -24px; }
-.sel.flip-x .size { left: auto; right: 0; }
+.sel.flip-y .size { top: auto; bottom: -30px; }
+.sel.flip-in .size { top: 8px; bottom: auto; left: 8px; }
+.sel.flip-x .size { left: auto; right: -1px; }
+.sel.flip-in.flip-x .size { left: auto; right: 8px; }
 
+/* 居中引导胶囊：毛玻璃 + 品牌蓝指示点（用 ::before 不污染 textContent） */
 .hint {
   position: fixed;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
-  padding: 7px 14px;
-  border-radius: 9px;
-  background: rgba(18, 22, 38, .92);
-  color: #fff;
+  transform: translate(-50%, -50%) scale(1);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: rgba(15, 17, 23, .86);
+  backdrop-filter: blur(22px) saturate(160%);
+  border: 0.5px solid rgba(255, 255, 255, .18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .12),
+    0 12px 36px rgba(0, 0, 0, .38),
+    0 2px 10px rgba(0, 0, 0, .22);
+  color: #F9FAFB;
   font-size: 13px;
-  letter-spacing: .02em;
+  font-weight: 500;
+  letter-spacing: .015em;
   pointer-events: none;
-  transition: opacity .18s ease;
+  white-space: nowrap;
+  transition: opacity .18s ease, transform .18s ease;
+  animation: hint-in .22s cubic-bezier(.2, .8, .3, 1) both;
 }
-.hint.gone { opacity: 0; }
+.hint::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  flex: none;
+  background: #5686FE;
+  box-shadow: 0 0 0 3px rgba(86, 134, 254, .28);
+}
+.hint.gone {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.96);
+}
+
+@keyframes hint-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(.94); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .hint { transition: none; }
+  .hint { transition: none; animation: none; }
 }

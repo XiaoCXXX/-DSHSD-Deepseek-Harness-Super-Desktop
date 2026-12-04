@@ -49,7 +49,7 @@ const note = (ok, label, value) => {
 function staticChecks() {
   console.log('— 静态检查（不需要 Electron）—')
   note(surfaceForState('stopped') === 'console', 'stopped → console（服务未运行不折叠）', surfaceForState('stopped'))
-  note(surfaceForState('starting') === 'bar', 'starting → bar（只有启动中折叠）', surfaceForState('starting'))
+  note(surfaceForState('starting') === 'console', 'starting → console（启动中留在控制台展示进度条）', surfaceForState('starting'))
   note(surfaceForState('stopping') === 'bar', 'stopping → bar', surfaceForState('stopping'))
   note(surfaceForState('running') === 'bar', 'running → bar', surfaceForState('running'))
   note(surfaceForState('external') === 'bar', 'external → bar', surfaceForState('external'))
@@ -336,16 +336,27 @@ async function phaseRunning() {
     const state = await evaluate(send, `(() => ({
       surface: document.body.dataset.surface,
       serverState: document.querySelector('#barState') ? document.querySelector('#barState').textContent : null,
+      startupPct: document.querySelector('#startupPct') ? document.querySelector('#startupPct').textContent : null,
+    }))()`)
+    note(state.surface === 'console', '启动客户端时先进入控制台页面（即使已接管服务）', `${state.serverState} → ${state.surface} / ${state.startupPct}`)
+    await evaluate(send, `(async () => { await window.dshClient.setSurface('bar') })()`)
+    await sleep(600)
+    const afterBar = await evaluate(send, `(() => ({
+      surface: document.body.dataset.surface,
+      barW: Math.ceil(document.body.getBoundingClientRect().width),
     }))()`)
     const expected = surfaceForState(/接管/.test(String(state.serverState)) ? 'external' : 'running')
-    note(state.surface === expected, '运行中的形态与状态映射一致', `${state.serverState} → ${state.surface}`)
-    note(state.surface === 'bar', '运行中保持悬浮条形态（不铺满窗口）', String(state.surface))
-    note((await evaluate(send, `document.body.getBoundingClientRect().width`)) <= 420, '运行中视图仍是小尺寸悬浮条')
+    note(afterBar.surface === expected, '切入 DSH 界面后进入悬浮条形态', `${state.serverState} → ${afterBar.surface}`)
+    note(afterBar.barW < 600, '运行中悬浮条视图保持小尺寸', `w=${afterBar.barW}`)
     ws.close()
 
     if (dshTarget) {
       const dsh = await connect(dshTarget)
-      await sleep(2500)
+      for (let i = 0; i < 12; i++) {
+        await sleep(500)
+        const ready = await evaluate(dsh.send, 'Boolean(document.title) && (document.body ? document.body.innerText.length : 0) > 50')
+        if (ready) break
+      }
       note(Boolean(await evaluate(dsh.send, 'document.title')), 'DSH 页面标题', await evaluate(dsh.send, 'document.title'))
       const length = await evaluate(dsh.send, 'document.body ? document.body.innerText.length : 0')
       note(length > 50, 'DSH 页面已渲染内容', `${length} 字符`)
@@ -357,6 +368,11 @@ async function phaseRunning() {
         pluginLive = false
       }
       if (pluginLive) {
+        for (let i = 0; i < 10; i++) {
+          const ok = await evaluate(dsh.send, `Boolean(document.querySelector('script[src="/dsh-theme/theme.js"]')) && typeof window.__dshThemePack === 'object'`)
+          if (ok) break
+          await sleep(500)
+        }
         const injected = await evaluate(dsh.send, `document.querySelector('script[src="/dsh-theme/theme.js"]') ? 'yes' : 'no'`)
         note(injected === 'yes', 'DSH 页面已注入主题应用脚本（dsh-theme-pack）', injected)
         const applier = await evaluate(dsh.send, `typeof window.__dshThemePack === 'object' && window.__dshThemePack !== null`)

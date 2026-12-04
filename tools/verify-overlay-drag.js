@@ -85,7 +85,10 @@ async function main() {
     return r.result?.value
   }
 
-  await sleep(3000)
+  await sleep(2500)
+  // 客户端启动默认先到控制台，验证悬浮条拖动前先切到 bar 形态
+  await evaluate(`window.dshClient.setSurface('bar')`)
+  await sleep(500)
 
   const before = await evaluate(`(async () => (await window.dshClient.getState()).overlayPos)()`)
   note(Boolean(before), '拿到初始位置', JSON.stringify(before))

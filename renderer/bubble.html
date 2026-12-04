@@ -7,38 +7,109 @@
   <title data-i18n="quick.title">快速提问</title>
   <link rel="stylesheet" href="theme-tokens.css" />
   <link rel="stylesheet" href="bubble.css" />
+  <script src="theme-boot.js"></script>
 </head>
 <body>
   <div id="bubble">
     <!-- 悬浮控制台：既是状态条，也是窗口的拖动把手 -->
     <header class="head" id="head">
-      <span class="grip" aria-hidden="true">⠿</span>
-      <span class="dot" id="dot"></span>
-      <span class="state" id="state" data-i18n="common.loading">读取中</span>
+      <span class="grip" aria-hidden="true">
+        <svg viewBox="0 0 12 16" fill="currentColor">
+          <circle cx="3.5" cy="3.5" r="1.25"/><circle cx="8.5" cy="3.5" r="1.25"/>
+          <circle cx="3.5" cy="8" r="1.25"/><circle cx="8.5" cy="8" r="1.25"/>
+          <circle cx="3.5" cy="12.5" r="1.25"/><circle cx="8.5" cy="12.5" r="1.25"/>
+        </svg>
+      </span>
+
+      <span class="status-pill" id="statusPill">
+        <span class="dot" id="dot"></span>
+        <span class="state" id="state" data-i18n="common.loading">读取中</span>
+      </span>
+
       <span class="balance" id="balance">--</span>
       <span class="spacer"></span>
-      <button class="icon-btn" id="btnStart" data-i18n-title="bar.start" title="启动服务">▶</button>
-      <button class="icon-btn" id="btnStop" data-i18n-title="bar.stop" title="停止服务">■</button>
-      <button class="icon-btn" id="btnRestart" data-i18n-title="bar.restart" title="重启服务">⟳</button>
-      <button class="icon-btn accent" id="btnOpenDsh" data-i18n-title="quick.openDsh" title="在 DSH 界面查看">⤢</button>
-      <button class="icon-btn" id="btnHide" data-i18n-title="quick.hide" title="隐藏悬浮窗">✕</button>
+      <span class="head-divider" aria-hidden="true"></span>
+
+      <div class="head-actions">
+        <button class="icon-btn start-btn" id="btnStart" data-i18n-title="bar.start" title="启动服务">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M4.6 3.2c0-.65.7-1.05 1.25-.72l7.1 4.8a.84.84 0 0 1 0 1.44l-7.1 4.8c-.55.33-1.25-.07-1.25-.72V3.2Z"/>
+          </svg>
+        </button>
+        <button class="icon-btn stop-btn" id="btnStop" data-i18n-title="bar.stop" title="停止服务">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <rect x="4" y="4" width="8" height="8" rx="1.8"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="btnRestart" data-i18n-title="bar.restart" title="重启服务">
+          <svg class="spin-target" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13 7.8A5 5 0 1 1 11.4 4.3"/>
+            <path d="M13 2.8v2.6h-2.6"/>
+          </svg>
+        </button>
+        <button class="icon-btn accent" id="btnOpenDsh" data-i18n-title="quick.openDsh" title="在 DSH 界面查看">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5"/>
+            <path d="M12.5 9v3.2a1.3 1.3 0 0 1-1.3 1.3H3.8a1.3 1.3 0 0 1-1.3-1.3V4.8a1.3 1.3 0 0 1 1.3-1.3H7"/>
+          </svg>
+        </button>
+        <button class="icon-btn close-btn" id="btnHide" data-i18n-title="quick.hide" title="隐藏悬浮窗">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5"/>
+          </svg>
+        </button>
+      </div>
     </header>
 
     <!-- 对话气泡列表 -->
     <main class="thread" id="thread">
-      <p class="empty" id="empty" data-i18n="quick.empty">问点什么，回答会简短地显示在这里；完整回答在 DSH 界面里。</p>
+      <div class="empty" id="empty">
+        <div class="empty-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M19.8 11.4c-.3-1.4-1.3-2.5-2.6-2.9-.7-.2-1.4-.1-2.1.2-.8-1.9-2.8-3.2-5.1-3.2-3 0-5.4 2.2-5.6 5.1-.1 1-.6 1.9-1.4 2.5-.6.4-.8 1.2-.4 1.8.4.7 1.2 1 2 .8.9-.2 1.7-.4 2.6-.3 1.3.2 2.4 1 3.7 1.3 2.5.6 5.3-.1 7.1-1.9 1.2-1.1 2-2.2 1.8-3.4Z" fill="currentColor" opacity=".94"/>
+            <circle cx="14.2" cy="10.4" r="1.15" fill="var(--c-cta-text)"/>
+            <path d="M4.6 17.6c2.1.9 4.7 1.1 7.4.5 2.4-.5 4.6-1.7 6.3-3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>
+          </svg>
+        </div>
+        <div class="empty-title" data-i18n="quick.title">快速提问</div>
+        <p class="empty-desc" data-i18n="quick.empty">问点什么，回答会简短地显示在这里；完整回答在 DSH 界面里。</p>
+      </div>
     </main>
 
-    <!-- 输入区 -->
+    <!-- 输入区（DSH 原生圆角输入框形态） -->
     <footer class="compose">
-      <!-- 待发送的截图：缩略图 + 移除。发送后清空 -->
-      <div class="shots" id="shots" hidden></div>
-      <div class="compose-row">
-        <button class="icon-btn" id="btnShotRegion" data-i18n-title="shot.region" title="框选截图">⛶</button>
-        <button class="icon-btn" id="btnShotFull" data-i18n-title="shot.full" title="全屏截图">▣</button>
-        <textarea id="input" rows="1" data-i18n-placeholder="quick.placeholder"
-                  placeholder="输入问题，Enter 发送 / Shift+Enter 换行"></textarea>
-        <button class="send" id="btnSend" data-i18n-title="quick.send" title="发送">↵</button>
+      <div class="compose-box">
+        <!-- 待发送的截图：缩略图 + 移除。发送后清空 -->
+        <div class="shots" id="shots" hidden></div>
+        <div class="compose-row">
+          <textarea id="input" rows="1" data-i18n-placeholder="quick.placeholder"
+                    placeholder="输入问题，Enter 发送 / Shift+Enter 换行"></textarea>
+        </div>
+        <div class="compose-bar">
+          <div class="compose-tools">
+            <button class="tool-btn" id="btnShotRegion" type="button" data-i18n-title="shot.region" title="框选截图">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.5 5.5V4a1.5 1.5 0 0 1 1.5-1.5h1.5"/>
+                <path d="M10.5 2.5H12A1.5 1.5 0 0 1 13.5 4v1.5"/>
+                <path d="M13.5 10.5V12a1.5 1.5 0 0 1-1.5 1.5h-1.5"/>
+                <path d="M5.5 13.5H4A1.5 1.5 0 0 1 2.5 12v-1.5"/>
+                <rect x="5.5" y="5.5" width="5" height="5" rx="1" stroke-dasharray="1.8 1.4"/>
+              </svg>
+            </button>
+            <button class="tool-btn" id="btnShotFull" type="button" data-i18n-title="shot.full" title="全屏截图">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="2.8" width="12" height="8.6" rx="1.8"/>
+                <path d="M5.5 13.5h5M8 11.4v2.1"/>
+              </svg>
+            </button>
+          </div>
+          <button class="send" id="btnSend" type="button" data-i18n-title="quick.send" title="发送">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 12.5V3.5"/>
+              <path d="M4.2 7.2 8 3.4l3.8 3.8"/>
+            </svg>
+          </button>
+        </div>
       </div>
     </footer>
   </div>

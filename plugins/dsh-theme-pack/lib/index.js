@@ -84,9 +84,39 @@ function readBody(req) {
   })
 }
 
+/** 首帧防闪白样式表：在 <head> 同步加载，在 applier.browser.js 接管前钉住页面底色与 color-scheme。 */
+function prepaintCss() {
+  const active = getTheme(readThemeId())
+  const scheme = active.colorScheme === 'dark' ? 'dark' : 'light'
+  const bg = (active.palette && active.palette.pageBg) || (scheme === 'dark' ? '#151517' : '#FFFFFF')
+  const fg = (active.palette && active.palette.textPrimary) || (scheme === 'dark' ? '#F9FAFB' : '#0F1115')
+  const vars = active.native ? {} : buildVars(active)
+  const decls = [
+    `color-scheme: ${scheme}`,
+    `background-color: ${bg}`,
+    `color: ${fg}`,
+  ]
+  for (const [k, v] of Object.entries(vars)) decls.push(`${k}: ${v}`)
+  return `:root, html, body { ${decls.join('; ')}; }\n`
+}
+
 /** 普通插件体：注册路由 + 注入脚本，全部用 ctx.effect 兜底释放。 */
 function apply(ctx) {
   const disposers = []
+
+  disposers.push(
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/dsh-theme/prepaint.css',
+      handler: (_req, res) => {
+        res.writeHead(200, {
+          'Content-Type': 'text/css; charset=utf-8',
+          'Cache-Control': 'no-store',
+        })
+        res.end(prepaintCss())
+      },
+    }),
+  )
 
   disposers.push(
     ctx.webServer.register({
@@ -147,10 +177,18 @@ function apply(ctx) {
 
   disposers.push(
     ctx.webServer.tapIndex((html) => {
-      if (html.indexOf('/dsh-theme/theme.js') !== -1) return html
-      const tag = '<script defer src="/dsh-theme/theme.js"></script>'
-      if (html.indexOf('</body>') !== -1) return html.replace('</body>', tag + '</body>')
-      return html + tag
+      let out = html
+      if (out.indexOf('/dsh-theme/prepaint.css') === -1) {
+        const cssTag = '<link id="dsh-theme-prepaint" rel="stylesheet" href="/dsh-theme/prepaint.css" />'
+        if (out.indexOf('</head>') !== -1) out = out.replace('</head>', cssTag + '</head>')
+        else out = cssTag + out
+      }
+      if (out.indexOf('/dsh-theme/theme.js') === -1) {
+        const tag = '<script defer src="/dsh-theme/theme.js"></script>'
+        if (out.indexOf('</body>') !== -1) out = out.replace('</body>', tag + '</body>')
+        else out = out + tag
+      }
+      return out
     }),
   )
 

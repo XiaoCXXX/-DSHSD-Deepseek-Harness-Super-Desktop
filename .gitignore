@@ -1,6 +1,7 @@
 # 依赖与构建产物
 node_modules/
 dist/
+dist-*/
 vendor/
 
 # 运行时产物与测试沙箱（可能含凭据，绝不提交）
@@ -12,6 +13,7 @@ vendor/
 # 临时/备份
 *.bak
 *.bak-*
+*.before-*
 .shot-*.png
 .env
 .env.*
@@ -28,3 +30,8 @@ Desktop.ini
 # 发布脚本（读取本机凭据管理器，不进仓库）
 tools/publish-release.js
 tools/update-release-notes.js
+
+# 自定义安装包产物（体积大，只随 Release 分发）
+installer/out/
+installer/obj/
+installer/payload/

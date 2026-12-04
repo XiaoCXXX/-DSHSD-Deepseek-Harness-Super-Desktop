@@ -12,6 +12,7 @@
 
   const els = {
     head: document.getElementById('head'),
+    statusPill: document.getElementById('statusPill'),
     dot: document.getElementById('dot'),
     state: document.getElementById('state'),
     balance: document.getElementById('balance'),
@@ -33,6 +34,22 @@
   let turns = []
   let running = false
   let lastState = { state: 'stopped' }
+  let lastLanguage = ''
+
+  function fmtMoney(value) {
+    const number = Number(value)
+    if (!Number.isFinite(number)) return '--'
+    if (number === 0) return '0.00'
+    return Math.abs(number) >= 1 ? number.toFixed(2) : number.toFixed(4)
+  }
+
+  function applyBalance(balance) {
+    const amount = balance
+      ? `${balance.currency || ''} ${fmtMoney(balance.totalBalance)}`.trim()
+      : '--'
+    els.balance.textContent = amount
+    els.balance.classList.toggle('has-value', Boolean(balance))
+  }
 
   // ------------------------------------------------------------ 渲染
 
@@ -41,6 +58,24 @@
     if (className) node.className = className
     if (text !== undefined) node.textContent = text
     return node
+  }
+
+  function svgIcon(viewBox, paths, strokeWidth = '1.7') {
+    const NS = 'http://www.w3.org/2000/svg'
+    const svg = document.createElementNS(NS, 'svg')
+    svg.setAttribute('viewBox', viewBox)
+    svg.setAttribute('fill', 'none')
+    svg.setAttribute('stroke', 'currentColor')
+    svg.setAttribute('stroke-width', strokeWidth)
+    svg.setAttribute('stroke-linecap', 'round')
+    svg.setAttribute('stroke-linejoin', 'round')
+    svg.setAttribute('aria-hidden', 'true')
+    for (const d of paths) {
+      const path = document.createElementNS(NS, 'path')
+      path.setAttribute('d', d)
+      svg.appendChild(path)
+    }
+    return svg
   }
 
   function renderTurn(turn) {
@@ -71,20 +106,25 @@
     } else if (turn.answer) {
       reply.classList.add('streaming')
       reply.textContent = turn.answer
-      reply.appendChild(el('span', 'caret', '▌'))
+      reply.appendChild(el('span', 'caret'))
     } else {
       reply.classList.add('streaming')
       reply.textContent = t('quick.thinking')
-      reply.appendChild(el('span', 'caret', '▌'))
+      reply.appendChild(el('span', 'caret'))
     }
     wrap.appendChild(reply)
 
     const foot = el('div', 'reply-foot')
     if (turn.status === 'running') {
-      foot.appendChild(el('span', null, t('quick.running')))
+      foot.appendChild(el('span', 'reply-badge running', t('quick.running')))
     } else {
-      foot.appendChild(el('span', null, turn.summary ? t('quick.summaryLabel') : ''))
-      const view = el('button', null, t('quick.viewFull'))
+      if (turn.summary) {
+        foot.appendChild(el('span', 'reply-badge', t('quick.summaryLabel')))
+      }
+      const view = el('button', null)
+      view.type = 'button'
+      view.appendChild(document.createTextNode(t('quick.viewFull')))
+      view.appendChild(svgIcon('0 0 16 16', ['M5.5 3.5h7v7', 'M12.5 3.5 4 12']))
       view.addEventListener('click', () => api.quickOpenInDsh(turn.id))
       foot.appendChild(view)
     }
@@ -119,34 +159,48 @@
    */
   function applyTheme(theme, animate = false) {
     const next = theme || 'dsh-white-blue'
-    if (document.body.dataset.theme === next) return
-    if (animate) {
+    if (document.body.dataset.theme === next && document.documentElement.dataset.theme === next) return
+    if (animate && document.body.dataset.theme) {
       document.body.classList.add('theme-anim')
       clearTimeout(applyTheme._timer)
       applyTheme._timer = setTimeout(() => document.body.classList.remove('theme-anim'), 340)
     }
+    document.documentElement.dataset.theme = next
     document.body.dataset.theme = next
+    const scheme = getComputedStyle(document.body).colorScheme
+    if (scheme) document.documentElement.style.colorScheme = scheme
   }
 
   // ------------------------------------------------------------ 服务状态
 
+  async function refreshLanguage() {
+    const i18n = await api.i18nMessages()
+    window.__dshI18n.setMessages(i18n.language, i18n.messages)
+    lastLanguage = i18n.language
+    window.__dshI18n.applyStatic()
+    els.state.textContent = t(`state.${lastState.state}`)
+    renderShots()
+    render()
+  }
+
   function applyState(state) {
     if (!state) return
+    const langChanged = Boolean(state.language) && Boolean(lastLanguage) && state.language !== lastLanguage
     applyTheme(state.config && state.config.theme, true)
     lastState = state.server || lastState
     const label = t(`state.${lastState.state}`)
     els.state.textContent = label
     els.dot.className = `dot ${lastState.state}`
-    const amount = state.balance
-      ? `${state.balance.currency || ''} ${Number(state.balance.totalBalance).toFixed(2)}`.trim()
-      : '--'
-    els.balance.textContent = amount
+    if (els.statusPill) els.statusPill.dataset.state = lastState.state
+    applyBalance(state.balance)
 
     const active = lastState.state === 'running' || lastState.state === 'external'
     const busy = lastState.state === 'starting' || lastState.state === 'stopping'
     els.start.disabled = active || busy
-    els.stop.disabled = !active && !busy
+    els.stop.disabled = !active || busy
     els.restart.disabled = busy
+    els.restart.classList.toggle('is-busy', busy)
+    if (langChanged) refreshLanguage()
   }
 
   // ------------------------------------------------------------ 截图
@@ -159,6 +213,11 @@
 
   const dataUrl = (shot) => `data:${shot.mediaType};base64,${shot.data}`
 
+  function syncSendReady() {
+    const ready = !running && (els.input.value.trim().length > 0 || pending.length > 0)
+    els.send.classList.toggle('ready', ready)
+  }
+
   function renderShots() {
     els.shots.textContent = ''
     els.shots.hidden = pending.length === 0
@@ -169,9 +228,11 @@
       img.alt = ''
       box.appendChild(img)
       box.appendChild(el('span', 'shot-meta', `${shot.width}×${shot.height}`))
-      const x = el('button', 'shot-x', '✕')
+      const x = el('button', 'shot-x')
       x.type = 'button'
       x.title = t('shot.remove')
+      x.setAttribute('aria-label', t('shot.remove'))
+      x.appendChild(svgIcon('0 0 16 16', ['M4.5 4.5 11.5 11.5', 'M11.5 4.5 4.5 11.5'], '2'))
       x.addEventListener('click', () => {
         pending.splice(index, 1)
         renderShots()
@@ -179,6 +240,7 @@
       box.appendChild(x)
       els.shots.appendChild(box)
     })
+    syncSendReady()
   }
 
   async function grab(mode) {
@@ -204,10 +266,12 @@
   /** 截图相关的失败不走对话列表，直接在状态行提示一下就够了 */
   function quickError(message) {
     els.state.textContent = message
+    if (els.statusPill) els.statusPill.dataset.state = 'error'
     clearTimeout(quickError._timer)
     quickError._timer = setTimeout(() => {
       const label = t(`state.${lastState.state}`)
       els.state.textContent = label
+      if (els.statusPill) els.statusPill.dataset.state = lastState.state
     }, 2600)
   }
 
@@ -219,6 +283,7 @@
   function autoGrow() {
     els.input.style.height = 'auto'
     els.input.style.height = `${Math.min(els.input.scrollHeight, 96)}px`
+    syncSendReady()
   }
 
   async function submit() {
@@ -236,10 +301,12 @@
     autoGrow()
     running = true
     els.send.disabled = true
+    syncSendReady()
     const result = await api.quickAsk({ question, images })
     if (result && result.ok === false) {
       running = false
       els.send.disabled = false
+      syncSendReady()
       turns.push({
         id: result.requestId || `local-${Date.now()}`,
         question,
@@ -271,6 +338,9 @@
   // ------------------------------------------------------------ 事件
 
   api.onState(applyState)
+  if (typeof api.onBalance === 'function') {
+    api.onBalance((value) => applyBalance(value))
+  }
 
   api.onQuickEvent((event) => {
     if (!event || typeof event !== 'object') return
@@ -298,6 +368,7 @@
       }
       running = false
       els.send.disabled = false
+      syncSendReady()
     } else if (event.type === 'error') {
       if (turn) {
         turn.status = 'failed'
@@ -305,6 +376,7 @@
       }
       running = false
       els.send.disabled = false
+      syncSendReady()
     }
     render()
   })
@@ -354,6 +426,7 @@
     },
     setInput(value) {
       els.input.value = value
+      syncSendReady()
       return els.input.value
     },
     get turnImages() {
@@ -366,6 +439,7 @@
   ;(async () => {
     const i18n = await api.i18nMessages()
     window.__dshI18n.setMessages(i18n.language, i18n.messages)
+    lastLanguage = i18n.language
     window.__dshI18n.applyStatic()
 
     const history = await api.quickHistory()
@@ -375,6 +449,7 @@
 
     applyState(await api.getState())
     render()
+    syncSendReady()
     els.input.focus()
   })()
 })()

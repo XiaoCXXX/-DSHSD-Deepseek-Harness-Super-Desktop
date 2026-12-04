@@ -7,45 +7,170 @@
   <title data-i18n="app.title">DSH 客户端</title>
   <link rel="stylesheet" href="theme-tokens.css" />
   <link rel="stylesheet" href="control.css" />
+  <script src="theme-boot.js"></script>
 </head>
 <body>
   <div id="root">
-    <!-- 悬浮条：收起状态就是这一条 -->
+    <!-- 悬浮条（bar 形态） / 控制台顶栏（console 形态） -->
     <div class="bar" id="bar">
-      <!-- 拖动把手：按住它可以把整个悬浮栏拖到窗口任意位置（位置会记住） -->
-      <span class="drag-handle" id="dragHandle" data-i18n-title="bar.dragHint" title="按住拖动，移动悬浮栏位置">⠿</span>
-      <span class="console-title" id="consoleTitle" data-i18n="app.consoleTitle">DSH 客户端控制台</span>
-      <span class="console-sub" id="consoleSub" data-i18n="app.consoleSub">服务未运行 · 全部控制项已展开</span>
-      <span class="dot" id="dot"></span>
-      <span class="bar-state" id="barState" data-i18n="common.loading">读取中</span>
+      <!-- 拖动把手：按住可以把悬浮栏拖到窗口任意位置 -->
+      <span class="drag-handle" id="dragHandle" data-i18n-title="bar.dragHint" title="按住拖动，移动悬浮栏位置">
+        <svg viewBox="0 0 12 16" fill="currentColor" aria-hidden="true">
+          <circle cx="3.5" cy="3.5" r="1.25"/><circle cx="8.5" cy="3.5" r="1.25"/>
+          <circle cx="3.5" cy="8" r="1.25"/><circle cx="8.5" cy="8" r="1.25"/>
+          <circle cx="3.5" cy="12.5" r="1.25"/><circle cx="8.5" cy="12.5" r="1.25"/>
+        </svg>
+      </span>
+
+      <!-- 控制台专有品牌徽标与标题 -->
+      <div class="brand-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M19.8 11.4c-.3-1.4-1.3-2.5-2.6-2.9-.7-.2-1.4-.1-2.1.2-.8-1.9-2.8-3.2-5.1-3.2-3 0-5.4 2.2-5.6 5.1-.1 1-.6 1.9-1.4 2.5-.6.4-.8 1.2-.4 1.8.4.7 1.2 1 2 .8.9-.2 1.7-.4 2.6-.3 1.3.2 2.4 1 3.7 1.3 2.5.6 5.3-.1 7.1-1.9 1.2-1.1 2-2.2 1.8-3.4Z" fill="currentColor" opacity=".92"/>
+          <circle cx="14.2" cy="10.4" r="1.15" fill="var(--c-cta-text)"/>
+          <path d="M4.6 17.6c2.1.9 4.7 1.1 7.4.5 2.4-.5 4.6-1.7 6.3-3.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>
+        </svg>
+      </div>
+      <div class="console-heading">
+        <span class="console-title" id="consoleTitle" data-i18n="app.consoleTitle">DSH 客户端控制台</span>
+        <span class="console-sub" id="consoleSub" data-i18n="app.consoleSub">服务未运行 · 全部控制项已展开</span>
+      </div>
+
+      <span class="status-pill" id="statusPill">
+        <span class="dot" id="dot"></span>
+        <span class="bar-state" id="barState" data-i18n="common.loading">读取中</span>
+      </span>
       <span class="bar-balance" id="barBalance">--</span>
       <span class="spacer"></span>
-      <button class="icon-btn" id="btnSurfaceBar" data-i18n-title="surface.toConsole" title="切换到客户端界面">▣</button>
-      <button class="btn tiny ghost" id="btnSurfaceConsole" data-i18n="surface.toDsh">返回 DSH 界面</button>
-      <button class="icon-btn" id="btnBubble" data-i18n-title="surface.toBubble" title="切换到便携悬浮窗">❐</button>
-      <button class="btn tiny ghost" id="btnLeaveBubble" hidden data-i18n="surface.leaveBubble">关闭悬浮窗</button>
-      <button class="icon-btn" id="btnQuickStart" data-i18n-title="bar.start" title="启动服务">▶</button>
-      <button class="icon-btn" id="btnQuickStop" data-i18n-title="bar.stop" title="停止服务">■</button>
-      <button class="icon-btn" id="btnQuickRestart" data-i18n-title="bar.restart" title="重启服务">⟳</button>
-      <button class="icon-btn accent" id="btnToggle" data-i18n-title="bar.expand" title="展开选项栏">⋯</button>
+      <span class="bar-divider" aria-hidden="true"></span>
+
+      <div class="bar-actions">
+        <button class="icon-btn" id="btnSurfaceBar" data-i18n-title="surface.toConsole" title="切换到客户端界面">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2.5" width="12" height="11" rx="2.2"/>
+            <path d="M2 6h12M6.5 6v7.5"/>
+          </svg>
+        </button>
+        <button class="btn tiny ghost" id="btnSurfaceConsole">
+          <svg class="btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 3.5 5.5 8 10 12.5"/>
+          </svg>
+          <span data-i18n="surface.toDsh">返回 DSH 界面</span>
+        </button>
+        <button class="icon-btn" id="btnBubble" data-i18n-title="surface.toBubble" title="切换到便携悬浮窗">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 4.5A2 2 0 0 1 5 2.5h6a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7.2L4 13.8V11.5H5A2 2 0 0 1 3 9.5v-5Z"/>
+            <path d="M6 6.5h4M6 8.8h2.5"/>
+          </svg>
+        </button>
+        <button class="btn tiny ghost" id="btnLeaveBubble" hidden data-i18n="surface.leaveBubble">关闭悬浮窗</button>
+        <button class="icon-btn start-btn" id="btnQuickStart" data-i18n-title="bar.start" title="启动服务">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M4.6 3.2c0-.65.7-1.05 1.25-.72l7.1 4.8a.84.84 0 0 1 0 1.44l-7.1 4.8c-.55.33-1.25-.07-1.25-.72V3.2Z"/>
+          </svg>
+        </button>
+        <button class="icon-btn stop-btn" id="btnQuickStop" data-i18n-title="bar.stop" title="停止服务">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <rect x="4" y="4" width="8" height="8" rx="1.8"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="btnQuickRestart" data-i18n-title="bar.restart" title="重启服务">
+          <svg class="spin-target" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13 7.8A5 5 0 1 1 11.4 4.3"/>
+            <path d="M13 2.8v2.6h-2.6"/>
+          </svg>
+        </button>
+        <button class="icon-btn accent" id="btnToggle" data-i18n-title="bar.expand" title="展开选项栏">
+          <svg class="ico-more" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <circle cx="3.5" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.5" cy="8" r="1.25"/>
+          </svg>
+          <svg class="ico-close" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5"/>
+          </svg>
+        </button>
+      </div>
     </div>
 
-    <!-- 展开后的选项栏 -->
+    <!-- 展开后的选项栏 / 控制台卡片网格 -->
     <div class="panel hidden" id="panel">
 
       <section class="acc" data-key="service">
         <button class="acc-head" data-acc="service">
-          <span data-i18n="section.service">服务</span><span class="chev"></span>
+          <svg class="acc-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2.5" width="12" height="4.5" rx="1.5"/>
+            <rect x="2" y="9" width="12" height="4.5" rx="1.5"/>
+            <circle cx="4.5" cy="4.75" r=".7" fill="currentColor" stroke="none"/>
+            <circle cx="4.5" cy="11.25" r=".7" fill="currentColor" stroke="none"/>
+          </svg>
+          <span data-i18n="section.service">服务</span>
+          <span class="chev" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.2 6.2 8 10l3.8-3.8"/>
+            </svg>
+          </span>
         </button>
         <div class="acc-body">
+          <div class="startup-box" id="startupBox" data-phase="idle" aria-live="polite">
+            <div class="startup-head">
+              <span class="startup-dot" aria-hidden="true"></span>
+              <span class="startup-label" id="startupLabel" data-i18n="startup.phase.idle">等待启动 DSH 服务</span>
+              <span class="startup-elapsed" id="startupElapsed"></span>
+              <span class="startup-pct" id="startupPct">0%</span>
+            </div>
+            <div class="startup-track" role="progressbar" id="startupBar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="startup-fill" id="startupFill"></div>
+            </div>
+            <div class="startup-steps" id="startupSteps">
+              <span class="startup-step" data-step="prepare" data-i18n="startup.step.prepare">环境检查</span>
+              <span class="startup-step" data-step="booting" data-i18n="startup.step.booting">启动内核</span>
+              <span class="startup-step" data-step="mounting" data-i18n="startup.step.mounting">挂载插件</span>
+              <span class="startup-step" data-step="ui" data-i18n="startup.step.ui">加载界面</span>
+            </div>
+            <p class="startup-detail" id="startupDetail" hidden></p>
+          </div>
+          <div class="console-stats" aria-live="polite">
+            <div class="stat-tile">
+              <span class="stat-label" data-i18n="console.statPort">监听端口</span>
+              <span class="stat-val" id="statPort">--</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label" data-i18n="console.statUptime">运行时长</span>
+              <span class="stat-val" id="statUptime">--</span>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label" data-i18n="console.statPid">进程 PID</span>
+              <span class="stat-val" id="statPid">--</span>
+            </div>
+          </div>
           <p class="meta" id="serverMeta">—</p>
           <div class="row">
-            <button class="btn primary" id="btnStart">▶ <span data-i18n="service.start">启动</span></button>
-            <button class="btn" id="btnStop">■ <span data-i18n="service.stop">停止</span></button>
-            <button class="btn" id="btnRestart">⟳ <span data-i18n="service.restart">重启</span></button>
+            <button class="btn primary" id="btnStart">
+              <svg class="btn-ico" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="M4.6 3.2c0-.65.7-1.05 1.25-.72l7.1 4.8a.84.84 0 0 1 0 1.44l-7.1 4.8c-.55.33-1.25-.07-1.25-.72V3.2Z"/>
+              </svg>
+              <span data-i18n="service.start">启动</span>
+            </button>
+            <button class="btn danger" id="btnStop">
+              <svg class="btn-ico" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <rect x="4" y="4" width="8" height="8" rx="1.8"/>
+              </svg>
+              <span data-i18n="service.stop">停止</span>
+            </button>
+            <button class="btn" id="btnRestart">
+              <svg class="btn-ico spin-target" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M13 7.8A5 5 0 1 1 11.4 4.3"/>
+                <path d="M13 2.8v2.6h-2.6"/>
+              </svg>
+              <span data-i18n="service.restart">重启</span>
+            </button>
           </div>
           <div class="row">
-            <button class="btn ghost" id="btnBrowser" data-i18n="service.openInBrowser">在浏览器打开</button>
+            <button class="btn ghost" id="btnBrowser">
+              <svg class="btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5"/>
+                <path d="M12.5 9v3.2a1.3 1.3 0 0 1-1.3 1.3H3.8a1.3 1.3 0 0 1-1.3-1.3V4.8a1.3 1.3 0 0 1 1.3-1.3H7"/>
+              </svg>
+              <span data-i18n="service.openInBrowser">在浏览器打开</span>
+            </button>
           </div>
           <p class="hint" id="serverHint"></p>
         </div>
@@ -53,23 +178,45 @@
 
       <section class="acc" data-key="projects">
         <button class="acc-head" data-acc="projects">
-          <span data-i18n="section.projects">项目</span><span class="chev"></span>
+          <svg class="acc-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 4.5a1.5 1.5 0 0 1 1.5-1.5h2.9l1.3 1.5h4.8A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V4.5Z"/>
+          </svg>
+          <span data-i18n="section.projects">项目</span>
+          <span class="chev" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.2 6.2 8 10l3.8-3.8"/>
+            </svg>
+          </span>
         </button>
         <div class="acc-body">
           <div id="projects"></div>
-          <button class="btn tiny" id="btnAddProject">＋ <span data-i18n="projects.add">新建项目</span></button>
+          <button class="btn tiny soft-cta" id="btnAddProject">
+            <svg class="btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <path d="M8 3.5v9M3.5 8h9"/>
+            </svg>
+            <span data-i18n="projects.add">新建项目</span>
+          </button>
         </div>
       </section>
 
       <section class="acc" data-key="plugins">
         <button class="acc-head" data-acc="plugins">
-          <span data-i18n="section.plugins">插件</span><span class="badge" id="pluginCount">0</span><span class="chev"></span>
+          <svg class="acc-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6.2 2.5a1.4 1.4 0 0 1 2.8 0v1h2.2a1.3 1.3 0 0 1 1.3 1.3V7h1a1.4 1.4 0 0 1 0 2.8h-1v2.4a1.3 1.3 0 0 1-1.3 1.3H3.8a1.3 1.3 0 0 1-1.3-1.3V4.8a1.3 1.3 0 0 1 1.3-1.3h2.4v-1Z"/>
+          </svg>
+          <span data-i18n="section.plugins">插件</span>
+          <span class="badge" id="pluginCount">0</span>
+          <span class="chev" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.2 6.2 8 10l3.8-3.8"/>
+            </svg>
+          </span>
         </button>
         <div class="acc-body">
           <div id="plugins" class="plugins"></div>
           <div class="install-row">
             <input id="pluginSpec" data-i18n-placeholder="plugins.specPlaceholder" placeholder="包名或 github:owner/repo" />
-            <button class="btn tiny" id="btnPluginInstallSpec" data-i18n="plugins.install">安装</button>
+            <button class="btn tiny primary" id="btnPluginInstallSpec" data-i18n="plugins.install">安装</button>
           </div>
           <p class="hint" data-i18n="plugins.hint">依赖 pnpm 与 GitHub 访问；安装或更新后需重启服务才会生效。</p>
         </div>
@@ -77,7 +224,17 @@
 
       <section class="acc" data-key="logs">
         <button class="acc-head" data-acc="logs">
-          <span data-i18n="section.logs">日志</span><span class="chev"></span>
+          <svg class="acc-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2.5" width="12" height="11" rx="2"/>
+            <path d="M4.8 6.2 7 8l-2.2 1.8M8.3 9.8h2.9"/>
+          </svg>
+          <span data-i18n="section.logs">日志</span>
+          <span class="badge" id="logCount">0</span>
+          <span class="chev" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.2 6.2 8 10l3.8-3.8"/>
+            </svg>
+          </span>
         </button>
         <div class="acc-body">
           <div class="row between">
@@ -98,25 +255,51 @@
 
       <section class="acc" data-key="settings">
         <button class="acc-head" data-acc="settings">
-          <span data-i18n="section.settings">设置</span><span class="chev"></span>
+          <svg class="acc-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
+            <circle cx="5.5" cy="4.5" r="1.4" fill="var(--c-surface)"/>
+            <circle cx="10.5" cy="8" r="1.4" fill="var(--c-surface)"/>
+            <circle cx="6.5" cy="11.5" r="1.4" fill="var(--c-surface)"/>
+          </svg>
+          <span data-i18n="section.settings">设置</span>
+          <span class="chev" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.2 6.2 8 10l3.8-3.8"/>
+            </svg>
+          </span>
         </button>
         <div class="acc-body">
-          <label class="toggle"><input type="checkbox" id="optOpenAtLogin" /><span data-i18n="settings.openAtLogin">开机自启</span></label>
-          <label class="toggle"><input type="checkbox" id="optAutoStart" /><span data-i18n="settings.autoStart">启动客户端时自动拉起服务</span></label>
-          <label class="toggle"><input type="checkbox" id="optOpenUiOnStart" /><span data-i18n="settings.openUiOnStart">启动服务后打开界面</span></label>
-          <label class="toggle"><input type="checkbox" id="optAdoptExternal" /><span data-i18n="settings.adoptExternal">自动接管已运行的实例</span></label>
-          <label class="toggle"><input type="checkbox" id="optStopOnQuit" /><span data-i18n="settings.stopOnQuit">退出客户端时停止服务</span></label>
-          <label class="field"><span data-i18n="settings.theme">界面主题</span><select id="optTheme"></select></label>
-          <p class="hint" data-i18n="settings.themeHint">主题会同时应用到本客户端与 DSH 界面。</p>
-          <label class="toggle"><input type="checkbox" id="optAutoSurface" /><span data-i18n="settings.autoSurface">服务启停时自动切换界面</span></label>
-          <p class="hint" data-i18n="settings.autoSurfaceHint">关闭时由「切换界面」按钮手动控制。</p>
-          <label class="field"><span data-i18n="settings.language">界面语言</span><select id="optLanguage"></select></label>
-          <p class="hint" data-i18n="settings.languageHint">同时切换本客户端与 DSH 界面的语言。</p>
-          <label class="field"><span data-i18n="settings.quickSession">快速提问落在哪个会话</span><select id="optQuickSession"></select></label>
-          <label class="field"><span data-i18n="settings.quickSummary">简答怎么产生</span><select id="optQuickSummary"></select></label>
-          <p class="hint" data-i18n="quick.empty">问点什么，回答会简短地显示在这里；完整回答在 DSH 界面里。</p>
-          <dl class="env" id="env"></dl>
-          <div class="row">
+          <div class="settings-card">
+            <div class="settings-card-title" data-i18n="settings.groupBehavior">行为与启动</div>
+            <label class="toggle"><input type="checkbox" id="optOpenAtLogin" /><span data-i18n="settings.openAtLogin">开机自启</span></label>
+            <label class="toggle"><input type="checkbox" id="optAutoStart" /><span data-i18n="settings.autoStart">启动客户端时自动拉起服务</span></label>
+            <label class="toggle"><input type="checkbox" id="optOpenUiOnStart" /><span data-i18n="settings.openUiOnStart">启动服务后打开界面</span></label>
+            <label class="toggle"><input type="checkbox" id="optAdoptExternal" /><span data-i18n="settings.adoptExternal">自动接管已运行的实例</span></label>
+            <label class="toggle"><input type="checkbox" id="optStopOnQuit" /><span data-i18n="settings.stopOnQuit">退出客户端时停止服务</span></label>
+            <label class="toggle"><input type="checkbox" id="optAutoSurface" /><span data-i18n="settings.autoSurface">服务启停时自动切换界面</span></label>
+            <p class="hint setting-hint" data-i18n="settings.autoSurfaceHint">关闭时由「切换界面」按钮手动控制。</p>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-title" data-i18n="settings.groupAppearance">外观与语言</div>
+            <label class="field"><span data-i18n="settings.theme">界面主题</span><select id="optTheme"></select></label>
+            <p class="hint setting-hint" data-i18n="settings.themeHint">主题会同时应用到本客户端与 DSH 界面。</p>
+            <label class="field"><span data-i18n="settings.language">界面语言</span><select id="optLanguage"></select></label>
+            <p class="hint setting-hint" data-i18n="settings.languageHint">同时切换本客户端与 DSH 界面的语言。</p>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-title" data-i18n="settings.groupQuickAsk">便携悬浮窗</div>
+            <label class="field"><span data-i18n="settings.quickSession">快速提问落在哪个会话</span><select id="optQuickSession"></select></label>
+            <label class="field"><span data-i18n="settings.quickSummary">简答怎么产生</span><select id="optQuickSummary"></select></label>
+            <p class="hint setting-hint" data-i18n="quick.empty">问点什么，回答会简短地显示在这里；完整回答在 DSH 界面里。</p>
+          </div>
+
+          <div class="settings-card env-card">
+            <div class="settings-card-title" data-i18n="settings.groupEnv">运行环境</div>
+            <dl class="env" id="env"></dl>
+          </div>
+          <div class="row settings-footer">
             <button class="btn tiny ghost" id="btnHideWindow" data-i18n="settings.hideWindow">隐藏窗口</button>
             <button class="btn tiny danger" id="btnQuit" data-i18n="settings.quit">退出客户端</button>
           </div>

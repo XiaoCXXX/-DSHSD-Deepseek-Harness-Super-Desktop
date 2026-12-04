@@ -16,6 +16,8 @@
     bottom: document.getElementById('mBottom'),
     left: document.getElementById('mLeft'),
     right: document.getElementById('mRight'),
+    guideX: document.getElementById('guideX'),
+    guideY: document.getElementById('guideY'),
     sel: document.getElementById('sel'),
     size: document.getElementById('size'),
     hint: document.getElementById('hint'),
@@ -48,6 +50,22 @@
 
   const clamp = (value, min, max) => Math.max(min, Math.min(value, max))
 
+  function hideGuides() {
+    if (els.guideX) els.guideX.hidden = true
+    if (els.guideY) els.guideY.hidden = true
+  }
+
+  function showGuides(x, y) {
+    if (els.guideX) {
+      els.guideX.hidden = false
+      els.guideX.style.top = `${y}px`
+    }
+    if (els.guideY) {
+      els.guideY.hidden = false
+      els.guideY.style.left = `${x}px`
+    }
+  }
+
   /** 按当前选择框铺四块遮罩。 */
   function paint(sel) {
     const w = window.innerWidth
@@ -68,9 +86,13 @@
 
     els.sel.hidden = false
     els.sel.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${height}px`
-    // 贴近屏幕边时把读数翻到框内，避免被裁掉
-    els.sel.classList.toggle('flip-y', y < 26)
-    els.sel.classList.toggle('flip-x', x + width > w - 60)
+    // 贴近屏幕边时把读数翻到底部或框内，避免被裁掉
+    const tightTop = y < 34
+    const tightBottom = y + height > h - 34
+    els.sel.classList.toggle('flip-y', tightTop && !tightBottom)
+    els.sel.classList.toggle('flip-in', tightTop && tightBottom)
+    els.sel.classList.toggle('flip-x', x + width > w - 88)
+    els.sel.classList.toggle('show-grid', width >= 72 && height >= 72)
     els.size.textContent = `${width} × ${height}`
   }
 
@@ -92,15 +114,23 @@
     dragging = true
     startX = event.clientX
     startY = event.clientY
+    hideGuides()
     els.hint.classList.add('gone')
     rect = rectFrom(startX, startY, startX, startY)
     paint(rect)
   })
 
   window.addEventListener('pointermove', (event) => {
-    if (!dragging) return
+    if (!dragging) {
+      if (!sent) showGuides(event.clientX, event.clientY)
+      return
+    }
     rect = rectFrom(startX, startY, event.clientX, event.clientY)
     paint(rect)
+  })
+
+  window.addEventListener('pointerleave', () => {
+    if (!dragging) hideGuides()
   })
 
   window.addEventListener('pointerup', (event) => {
@@ -112,6 +142,7 @@
       rect = null
       paint(null)
       els.hint.classList.remove('gone')
+      showGuides(event.clientX, event.clientY)
       return
     }
     paint(rect)

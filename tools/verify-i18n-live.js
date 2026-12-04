@@ -191,19 +191,28 @@ async function main() {
 
   const before = await readSurface()
   note(before.auto === false, '「服务启停时自动切换界面」默认关闭', `auto=${before.auto}`)
-  note(before.surface === 'bar', '接管状态下默认形态为悬浮条', before.surface)
+  note(before.surface === 'console', '启动客户端默认先进入控制台页面', before.surface)
+  note((await evaluate(send, `getComputedStyle(document.getElementById('btnSurfaceConsole')).display`)) !== 'none',
+    '控制台形态下显示「返回 DSH 界面」按钮')
+  const consoleView = await evaluate(send, `({ w: window.innerWidth, h: window.innerHeight })`)
+  note(consoleView.w > 1000 && consoleView.h > 600,
+    '控制台形态下叠加视图铺满窗口', `${consoleView.w}×${consoleView.h}`)
+
+  await evaluate(send, `(async () => { await window.dshClient.setSurface('toggle') })()`)
+  await sleep(900)
+  const toBar = await readSurface()
+  note(toBar.surface === 'bar', '切换按钮把形态切到 DSH 界面（悬浮条）', toBar.surface)
+  note(toBar.manual === 'bar', '手动选择已写入配置', `surface=${toBar.manual}`)
+  note((await evaluate(send, `getComputedStyle(document.getElementById('btnSurfaceBar')).display`)) !== 'none',
+    '悬浮条形态下显示切换图标按钮')
+  const barView = await evaluate(send, `({ w: window.innerWidth, h: window.innerHeight })`)
+  note(barView.w < 600, '回到悬浮条后视图缩回小尺寸', `${barView.w}×${barView.h}`)
 
   await evaluate(send, `(async () => { await window.dshClient.setSurface('toggle') })()`)
   await sleep(900)
   const toConsole = await readSurface()
-  note(toConsole.surface === 'console', '切换按钮把形态切到客户端界面', toConsole.surface)
+  note(toConsole.surface === 'console', '再切一次回到客户端控制台', toConsole.surface)
   note(toConsole.manual === 'console', '手动选择已写入配置', `surface=${toConsole.manual}`)
-  note((await evaluate(send, `getComputedStyle(document.getElementById('btnSurfaceConsole')).display`)) !== 'none',
-    '控制台形态下显示「返回 DSH 界面」按钮')
-  // 关键：形态换了以后叠加视图的 bounds 必须跟着换，否则界面会被挤在右上角一小块
-  const consoleView = await evaluate(send, `({ w: window.innerWidth, h: window.innerHeight })`)
-  note(consoleView.w > 1000 && consoleView.h > 600,
-    '控制台形态下叠加视图铺满窗口', `${consoleView.w}×${consoleView.h}`)
   // 留一张控制台截图便于人眼确认；透明视图常常截不出来，因此失败只告警不算失败
   try {
     await send('Page.enable', {}, 8000)
@@ -213,15 +222,6 @@ async function main() {
   } catch {
     console.log('  ⚠️  透明视图无法 CDP 截图，跳过（尺寸断言已覆盖此问题）')
   }
-
-  await evaluate(send, `(async () => { await window.dshClient.setSurface('toggle') })()`)
-  await sleep(900)
-  const toBar = await readSurface()
-  note(toBar.surface === 'bar', '再切一次回到 DSH 界面', toBar.surface)
-  note((await evaluate(send, `getComputedStyle(document.getElementById('btnSurfaceBar')).display`)) !== 'none',
-    '悬浮条形态下显示切换图标按钮')
-  const barView = await evaluate(send, `({ w: window.innerWidth, h: window.innerHeight })`)
-  note(barView.w < 600, '回到悬浮条后视图缩回小尺寸', `${barView.w}×${barView.h}`)
 
   // 打开自动模式后，形态应回到由服务状态推导的结果
   await evaluate(send, `(async () => { await window.dshClient.patchConfig({ autoSurface: true }) })()`)

@@ -20,12 +20,61 @@
 //
 // 版本：0.2.0
 
-import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { brandString } from '@deepseek-ai/dsh-brand'
+import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { imageParts } from './image-parts.js'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+
+/**
+ * 解析一个 DSH 内部包。
+ *
+ * 为什么不能直接 `import '@deepseek-ai/dsh-llm'`：桌面客户端把随包插件以
+ * `link:` 方式挂进 profile，插件文件物理上在仓库的 plugins/ 下，从那里往上
+ * 找 node_modules 找不到 DSH 的内部包（它们在 DSH 自己的安装目录里）。
+ * DSH 0.2.0 的启动器还帮忙兜过这一步，0.2.2 起不再兜 —— 于是静态 import
+ * 直接 ERR_MODULE_NOT_FOUND，整个插件不激活。
+ *
+ * 这里按顺序试：
+ *   1) 直接 import（装到 profile/node_modules 里、或依赖已提升时能命中）；
+ *   2) 以**正在运行的 DSH 入口**（process.argv[1] = .../dsh/lib/bin.js）为锚点解析；
+ *   3) 以本文件为锚点解析。
+ * 都失败就返回 undefined，调用方降级（只丢摘要，不影响提问本身）。
+ */
+async function resolveDshPackage(specifier) {
+  try {
+    return await import(specifier)
+  } catch {
+    /* 继续换锚点 */
+  }
+  const anchors = []
+  if (process.argv[1]) anchors.push(process.argv[1])
+  try {
+    anchors.push(fileURLToPath(import.meta.url))
+  } catch {
+    /* import.meta.url 取不到就只试 argv[1] */
+  }
+  for (const anchor of anchors) {
+    try {
+      const require = createRequire(pathToFileURL(anchor))
+      const entry = require.resolve(specifier)
+      return await import(pathToFileURL(entry).href)
+    } catch {
+      /* 换下一个锚点 */
+    }
+  }
+  return undefined
+}
+
+const llmHelpers = (await resolveDshPackage('@deepseek-ai/dsh-llm')) ?? {}
+const brandHelpers = (await resolveDshPackage('@deepseek-ai/dsh-brand')) ?? {}
+const BlockAssembler = llmHelpers.BlockAssembler
+const createUserMessage = llmHelpers.createUserMessage
+/** brandString 只是给 TS 做品牌类型，运行时就是原值；解析不到时退化成恒等函数。 */
+const brandString = typeof brandHelpers.brandString === 'function'
+  ? brandHelpers.brandString
+  : (id) => String(id)
 
 const name = 'dsh-quick-ask'
 // 只注入跑不掉的服务。sessions / agentDefaultModel 用 ctx.get() 取：
@@ -284,6 +333,12 @@ function apply(ctx) {
   async function summarize(answer, used, sessionId) {
     const route = summaryRoute(used)
     if (!route) return null
+    // 摘要依赖 dsh-llm 的组装器。解析不到就跳过摘要（调用方会退回截断），
+    // 不能因为一个可选能力把整个提问流程带崩。
+    if (typeof BlockAssembler !== 'function' || typeof createUserMessage !== 'function') {
+      console.warn('[quick-ask] 拿不到 @deepseek-ai/dsh-llm 的 BlockAssembler，摘要降级为截断')
+      return null
+    }
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), SUMMARY_TIMEOUT_MS)
     const call = async (extra) => {

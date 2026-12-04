@@ -24,7 +24,9 @@ const {
   shell,
   dialog,
   nativeImage,
+  nativeTheme,
   session,
+  screen,
 } = require('electron')
 
 const { Config } = require('./lib/config')
@@ -35,10 +37,12 @@ const { findNodeBin, findDshBin, findWhaleAssets } = require('./lib/dsh-locator'
 const { resolveRuntime, resolvePackageDir, bundledPluginDir, profileDir } = require('./lib/runtime')
 const { ensureProfile } = require('./lib/provision')
 const { surfaceForState } = require('./lib/surface')
-const { normalizeThemeId, themeList } = require('./lib/themes')
+const { normalizeThemeId, themeList, getTheme } = require('./lib/themes')
 const { t, messagesFor, normalizeLanguage, languageEntry, LANGUAGES } = require('./lib/i18n')
 const { writeDshLanguage } = require('./lib/dsh-settings')
 const { capture } = require('./lib/screenshot')
+const { applyDshPatches } = require('./lib/vendor-patch')
+const { installLinkPolicy } = require('./lib/links')
 
 const PARTITION = 'persist:dsh'
 /** 桌面宠物（原第三方小鲸鱼挂件的二次开发版），源码在仓库的 plugins/ 下。 */
@@ -97,7 +101,150 @@ let quitting = false
 let quitAfterStop = false
 let overlaySize = { ...DEFAULT_OVERLAY_SIZE }
 let surface = 'console'
+/** 本次客户端会话的手动形态：每次启动固定先进入控制台页面（console），不沿用上次退出时的 bar/bubble。 */
+let sessionSurface = 'console'
+/** 当前页面是用哪个服务实例（token）加载的：服务换了实例就要重新加载界面。 */
+let loadedUiToken = null
 
+// ---------------------------------------------------------------- 启动进度状态机
+
+const STARTUP_PHASE_BANDS = {
+  idle: { min: 0, max: 0, tauSec: 1 },
+  prepare: { min: 8, max: 18, tauSec: 1.5 },
+  probe: { min: 20, max: 28, tauSec: 1.5 },
+  spawn: { min: 30, max: 36, tauSec: 1.8 },
+  booting: { min: 38, max: 76, tauSec: 7.0 },
+  mounting: { min: 78, max: 86, tauSec: 2.5 },
+  'loading-ui': { min: 88, max: 96, tauSec: 2.2 },
+  ready: { min: 100, max: 100, tauSec: 1 },
+  adopted: { min: 100, max: 100, tauSec: 1 },
+  error: { min: 15, max: 15, tauSec: 1 },
+}
+
+const STARTUP_SLOW_HINT_MS = 12_000
+let startupTicker = null
+let startupState = {
+  active: false,
+  phase: 'idle',
+  percent: 0,
+  detail: '',
+  startedAt: 0,
+  phaseStartedAt: 0,
+  finishedMs: 0,
+}
+
+function startupSnapshot() {
+  const now = Date.now()
+  let percent = startupState.percent
+  const elapsedMs = startupState.active && startupState.startedAt
+    ? Math.max(0, now - startupState.startedAt)
+    : startupState.finishedMs
+  if (startupState.active) {
+    const band = STARTUP_PHASE_BANDS[startupState.phase] || STARTUP_PHASE_BANDS.booting
+    const phaseSec = Math.max(0, (now - (startupState.phaseStartedAt || now)) / 1000)
+    const target = band.min + (band.max - band.min) * (1 - Math.exp(-phaseSec / band.tauSec))
+    percent = Math.min(band.max, Math.max(percent, Math.round(target)))
+    startupState.percent = percent
+  }
+  return {
+    active: startupState.active,
+    phase: startupState.phase,
+    percent,
+    detail: startupState.detail || '',
+    elapsedMs,
+    finishedMs: startupState.finishedMs,
+    slowHint: Boolean(startupState.active && elapsedMs >= STARTUP_SLOW_HINT_MS),
+  }
+}
+
+function broadcastStartup() {
+  if (overlayView && !overlayView.webContents.isDestroyed()) {
+    overlayView.webContents.send('startup', startupSnapshot())
+  }
+}
+
+function stopStartupTicker() {
+  if (!startupTicker) return
+  clearInterval(startupTicker)
+  startupTicker = null
+}
+
+function startStartupTracking(initialPhase = 'prepare', detail = '') {
+  const now = Date.now()
+  const band = STARTUP_PHASE_BANDS[initialPhase] || STARTUP_PHASE_BANDS.prepare
+  startupState = {
+    active: true,
+    phase: initialPhase,
+    percent: band.min,
+    detail: String(detail || ''),
+    startedAt: now,
+    phaseStartedAt: now,
+    finishedMs: 0,
+  }
+  stopStartupTicker()
+  startupTicker = setInterval(() => {
+    if (!startupState.active) { stopStartupTicker(); return }
+    broadcastStartup()
+  }, 250)
+  startupTicker.unref?.()
+  broadcastStartup()
+}
+
+function setStartupPhase(phase, detail = '') {
+  if (!startupState.active) startStartupTracking(phase, detail)
+  const band = STARTUP_PHASE_BANDS[phase] || STARTUP_PHASE_BANDS.booting
+  if (startupState.phase !== phase) {
+    startupState.phase = phase
+    startupState.phaseStartedAt = Date.now()
+  }
+  startupState.percent = Math.max(startupState.percent, band.min)
+  if (detail !== undefined && detail !== '') startupState.detail = String(detail)
+  broadcastStartup()
+}
+
+function finishStartupTracking(phase = 'ready', detail = '') {
+  stopStartupTicker()
+  const elapsed = startupState.startedAt ? Math.max(0, Date.now() - startupState.startedAt) : 0
+  startupState = {
+    active: false,
+    phase: phase === 'adopted' ? 'adopted' : 'ready',
+    percent: 100,
+    detail: String(detail || ''),
+    startedAt: 0,
+    phaseStartedAt: 0,
+    finishedMs: elapsed,
+  }
+  broadcastStartup()
+}
+
+function failStartupTracking(errorDetail = '') {
+  stopStartupTicker()
+  const elapsed = startupState.startedAt ? Math.max(0, Date.now() - startupState.startedAt) : 0
+  startupState = {
+    active: false,
+    phase: 'error',
+    percent: Math.max(15, Math.min(92, startupState.percent || 15)),
+    detail: String(errorDetail || ''),
+    startedAt: 0,
+    phaseStartedAt: 0,
+    finishedMs: elapsed,
+  }
+  broadcastStartup()
+}
+
+function resetStartupTracking() {
+  stopStartupTicker()
+  startupState = {
+    active: false,
+    phase: 'idle',
+    percent: 0,
+    detail: '',
+    startedAt: 0,
+    phaseStartedAt: 0,
+    finishedMs: 0,
+  }
+  broadcastStartup()
+}
 /**
  * 悬浮栏是否正在被拖动。
  *
@@ -291,9 +438,60 @@ function removeLegacyPlugins(dir) {
   return { removed, failed }
 }
 
+/**
+ * 摘掉指向「目录已经不在」的本地链接依赖（`link:` / `file:`）。
+ *
+ * 为什么必须做：profile 清单里只要留着一个死链，`dsh plugin add/remove/update`
+ * 的收尾步骤（把新装上的 bundle 并进 dsh.profile.bundles）就会在解析阶段抛错：
+ *   Error: dsh: cannot resolve profile bundle "xxx" ...
+ * pnpm 那一步其实已经装成功了，但命令以 1 退出，客户端只能显示失败——
+ * 而且此后**装什么都失败**，看起来就是「安装插件功能坏了」。
+ * 这类死链的成因都是环境变动：开发副本被清理、目录被挪走、盘符变了。
+ *
+ * 改清单前先留一份 `.bak-before-prune-<时间>`，事后可以照着恢复。
+ *
+ * @param {string} dir profile 目录
+ * @returns {string[]} 被摘掉的包名
+ */
+function pruneDeadLinkDependencies(dir) {
+  const manifestPath = path.join(dir, 'package.json')
+  const manifest = readJson(manifestPath)
+  const dependencies = manifest?.dependencies
+  if (!dependencies || typeof dependencies !== 'object') return []
+
+  const dead = []
+  for (const [name, spec] of Object.entries(dependencies)) {
+    const match = /^(?:link|file):(.+)$/i.exec(String(spec).trim())
+    if (!match) continue
+    const target = path.resolve(dir, match[1])
+    if (fs.existsSync(path.join(target, 'package.json'))) continue
+    dead.push(name)
+  }
+  if (dead.length === 0) return []
+
+  try {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    fs.copyFileSync(manifestPath, `${manifestPath}.bak-before-prune-${stamp}`)
+  } catch {
+    // 备份失败也要继续：不摘掉死链，插件就永远装不上
+  }
+
+  for (const name of dead) delete dependencies[name]
+  const bundles = manifest.dsh?.profile?.bundles
+  if (Array.isArray(bundles)) {
+    manifest.dsh.profile.bundles = bundles.filter((entry) => !dead.includes(entry))
+  }
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
+  return dead
+}
+
 function prepareEnvironment() {
   const dir = profileDir(dshHome())
   const runtime = resolveRuntime()
+
+  // 先给随包 DSH 落地运行时补丁，再让服务进程起来（补丁只对下一次启动生效）。
+  // 装在 Program Files 时目录只读，打不上也不要紧：界面自检会兜底恢复。
+  applyRuntimePatches(runtime)
 
   // 先清旧的，再装新的：这样即使清理失败也不会把新插件顶掉
   const legacy = removeLegacyPlugins(dir)
@@ -320,6 +518,19 @@ function prepareEnvironment() {
   return { ...result, runtime: runtime.mode, legacy }
 }
 
+/**
+ * 给随包 DSH 打运行时补丁（幂等，启动时跑一次）。
+ * 见 lib/vendor-patch.js —— 目前只有「会话日志页 dispose 之后状态停在 loading」这一条。
+ * @param {{dshRoot?: string}} runtime resolveRuntime() 的结果
+ */
+function applyRuntimePatches(runtime) {
+  if (!runtime || !runtime.dshRoot) return
+  const outcome = applyDshPatches(runtime.dshRoot, (message) => logger.info(tr('log.runtimePatch', { detail: message })))
+  if (outcome.applied > 0) {
+    logger.info(tr('log.runtimePatched', { count: String(outcome.applied) }))
+  }
+}
+
 // ---------------------------------------------------------------- 状态
 
 /** 生效的界面语言：显式配置优先，否则跟随系统语言。 */
@@ -344,9 +555,10 @@ function tr(key, params) {
 function currentSurface(state) {
   const derived = surfaceForState(state)
   if (config.all().autoSurface) return derived
-  const manual = config.all().surface
-  if (manual === 'bar' || manual === 'console' || manual === 'bubble') return manual
-  return derived
+  if (sessionSurface === 'bar' || sessionSurface === 'console' || sessionSurface === 'bubble') {
+    return sessionSurface
+  }
+  return 'console'
 }
 
 /** 把当前语言同步给 DSH 自身（写 $DSH_HOME/settings.yaml 的 locale.preference）。 */
@@ -365,7 +577,8 @@ function fullState() {
   const serverSnapshot = server ? server.snapshot() : { state: 'stopped' }
   return {
     server: serverSnapshot,
-    // 界面形态：自动模式下未运行 → 全面控制台、运行中 → 悬浮条；手动模式下取用户选定值
+    startup: startupSnapshot(),
+    // 界面形态：默认启动先进入控制台页面；开启自动模式时跟随服务状态
     surface: currentSurface(serverSnapshot.state),
     // 悬浮栏当前在窗口里的左上角坐标。
     // 渲染层不知道这个值（它是子视图，自身坐标恒从 0,0 起算），而拖动需要绝对坐标，
@@ -411,19 +624,25 @@ function activeSurface() {
 
 function pushState() {
   const nextSurface = activeSurface()
-  if (nextSurface !== surface) {
-    const previous = surface
+  const surfaceChanged = nextSurface !== surface
+  let previous = surface
+  if (surfaceChanged) {
+    previous = surface
     surface = nextSurface
+    syncOverlayBackground()
+  }
+  const snapshot = fullState()
+  if (overlayView && !overlayView.webContents.isDestroyed()) {
+    overlayView.webContents.send('state', snapshot)
+  }
+  if (surfaceChanged) {
     // 形态切换立刻重排：控制台铺满窗口，悬浮条锚定右上角
     if (mainWindow && !mainWindow.isDestroyed()) layoutViews()
     // 悬浮窗形态要换成另一个窗口来承载
     applySurfaceWindows(previous, nextSurface)
   }
-  if (overlayView && !overlayView.webContents.isDestroyed()) {
-    overlayView.webContents.send('state', fullState())
-  }
   if (bubbleWindow && !bubbleWindow.isDestroyed()) {
-    bubbleWindow.webContents.send('state', fullState())
+    bubbleWindow.webContents.send('state', snapshot)
   }
   updateTray()
 }
@@ -462,9 +681,34 @@ function sendOverlay(command) {
   }
 }
 
+function themePageBg(themeId) {
+  const theme = getTheme(themeId || (config && config.all().theme))
+  return (theme && theme.palette && theme.palette.pageBg) || '#FFFFFF'
+}
+
+/** 根据当前形态切换叠加视图底色：控制台铺满窗口用不透明主题底色（杜绝闪白），悬浮条保持透明。 */
+function syncOverlayBackground(themeId) {
+  if (!overlayView || overlayView.webContents.isDestroyed()) return
+  const bg = activeSurface() === 'console' ? themePageBg(themeId) : '#00000000'
+  overlayView.setBackgroundColor(bg)
+}
+
+/** 同步窗口、DSH 视图与原生控件明暗基底，避免深色主题打开选项/控制台或下拉菜单时闪白。 */
+function syncWindowBackground(themeId) {
+  const theme = getTheme(themeId || (config && config.all().theme))
+  const bg = themePageBg(themeId)
+  if (nativeTheme) {
+    nativeTheme.themeSource = theme && theme.colorScheme === 'dark' ? 'dark' : 'light'
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(bg)
+  if (dshView) dshView.setBackgroundColor(bg)
+  syncOverlayBackground(themeId)
+}
+
 /** 把客户端主题同步给 DSH 侧：主题包读 $DSH_HOME/.dsh-theme.json，注入的页面脚本轮询后应用。 */
 function syncThemeToDsh(themeId) {
   const id = normalizeThemeId(themeId)
+  syncWindowBackground(id)
   try {
     const file = path.join(dshHome(), '.dsh-theme.json')
     fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -548,16 +792,48 @@ function positionOverlay(windowWidth, windowHeight) {
   overlayView.setBounds({ x: Math.round(x), y: Math.round(y), width, height })
 }
 
+/**
+ * 给承载 DSH 界面的 web view 装「链接落点」策略：外部网页交给系统默认浏览器。
+ *
+ * 以前这里没有 window-open 策略，Chat 里点引用链接、设置里的帮助/联系链接，
+ * Electron 会用自带窗口打开网页——那个窗口没有扩展、没有站点登录态，也没有
+ * 针对站点的兼容处理，不少网页会登录/支付/WebGL 显示异常。现在：
+ *  - window.open / target=_blank 的外链 → shell.openExternal，并拒绝创建 Electron 窗
+ *  - 同标签直接导航到外站 → 拦下并改走系统浏览器，DSH 界面不会被顶掉
+ *  - DSH 自己的 loopback 页面、about:blank（账号登录弹窗）仍留在应用内
+ * 规则本体在 lib/links.js（由 tools/verify-links.js 验证）。
+ */
+function installLinkPolicyForView(view) {
+  installLinkPolicy({
+    webContents: view.webContents,
+    getPorts: () => {
+      const ports = new Set()
+      for (const project of config?.all()?.projects ?? []) {
+        if (project?.port) ports.add(Number(project.port))
+      }
+      const active = config?.activeProject()
+      if (active?.port) ports.add(Number(active.port))
+      return ports
+    },
+    openExternal: (url) => shell.openExternal(url),
+    onError: (error) => logger?.error?.(`openExternal failed: ${error?.message || error}`),
+  })
+}
+
 function createWindow() {
+  // 初始尺寸不能大过工作区：以前固定 1440×940，在 125%/小屏上是**窗口比屏幕大**，
+  // 右边和下边（正好是输入框）会落到屏幕外，看起来就像「所有东西都到外面了」。
+  const work = screen.getPrimaryDisplay().workAreaSize
+  const initialBg = themePageBg()
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 940,
+    width: Math.min(1440, Math.max(900, work.width - 40)),
+    height: Math.min(940, Math.max(600, work.height - 40)),
     minWidth: 900,
     minHeight: 600,
     show: false,
     title: 'DSH',
     icon: appIcon(),
-    backgroundColor: '#12131a',
+    backgroundColor: initialBg,
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   })
   mainWindow.setMenuBarVisibility(false)
@@ -583,11 +859,25 @@ function createWindow() {
       nodeIntegration: false,
     },
   })
-  dshView.setBackgroundColor('#12131a')
+  dshView.setBackgroundColor(initialBg)
   mainWindow.contentView.addChildView(dshView)
   dshView.setVisible(false)
+  // Ctrl+R / F5：只重载 DSH 界面（不重启服务）。界面卡进坏状态时，
+  // 用户不必去托盘退出整个客户端，按一下就能自己救回来。
+  dshView.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return
+    const key = String(input.key || '')
+    if (!(key === 'F5' || ((input.control || input.meta) && key.toLowerCase() === 'r'))) return
+    event.preventDefault()
+    reloadUi('shortcut')
+  })
+  // 外部网页（聊天引用、帮助/联系链接等）交给系统默认浏览器，见 installLinkPolicyForView。
+  installLinkPolicyForView(dshView)
 
-  // 2) 悬浮选项栏（透明、最上层）
+  // 2) 悬浮选项栏 / 控制台视图（最上层；控制台形态用主题底色防闪白，悬浮条形态透明）
+  const initialTheme = normalizeThemeId(config.all().theme)
+  const initialSurface = activeSurface()
+  surface = initialSurface
   overlayView = new WebContentsView({
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -596,8 +886,10 @@ function createWindow() {
       transparent: true,
     },
   })
-  overlayView.setBackgroundColor('#00000000')
-  overlayView.webContents.loadFile(path.join(__dirname, 'renderer', 'control.html'))
+  overlayView.setBackgroundColor(initialSurface === 'console' ? initialBg : '#00000000')
+  overlayView.webContents.loadFile(path.join(__dirname, 'renderer', 'control.html'), {
+    query: { theme: initialTheme, surface: initialSurface },
+  })
   mainWindow.contentView.addChildView(overlayView)
 
   for (const view of [dshView, overlayView]) {
@@ -664,7 +956,9 @@ function createBubbleWindow() {
   bubbleWindow.setMenuBarVisibility(false)
   // floating 层：普通窗口之上，但不至于盖住系统对话框
   bubbleWindow.setAlwaysOnTop(true, 'floating')
-  bubbleWindow.loadFile(path.join(__dirname, 'renderer', 'bubble.html'))
+  bubbleWindow.loadFile(path.join(__dirname, 'renderer', 'bubble.html'), {
+    query: { theme: normalizeThemeId(config.all().theme) },
+  })
   bubbleWindow.webContents.setBackgroundThrottling(false)
   bubbleWindow.on('close', (event) => {
     if (quitting) return
@@ -686,6 +980,7 @@ function createBubbleWindow() {
 function closeBubbleWindow() {
   if (bubbleWindow && !bubbleWindow.isDestroyed()) bubbleWindow.hide()
   if (activeSurface() === 'bubble') {
+    sessionSurface = 'bar'
     config.patch({ surface: 'bar' })
     pushState()          // 形态变化由 pushState 负责收悬浮窗、把主窗口叫到前面
   } else {
@@ -809,11 +1104,12 @@ function startQuickAsk(question, images = []) {
     headers: body
       ? {
         accept: 'text/event-stream',
+        'x-dsh-floating-hub': '1',
         cookie: `${minted.name}=${minted.value}`,
         'content-type': 'application/json; charset=utf-8',
         'content-length': String(body.length),
       }
-      : { accept: 'text/event-stream', cookie: `${minted.name}=${minted.value}` },
+      : { accept: 'text/event-stream', 'x-dsh-floating-hub': '1', cookie: `${minted.name}=${minted.value}` },
   }, (res) => {
     if (res.statusCode !== 200) {
       let body = ''
@@ -923,6 +1219,7 @@ function cancelQuickAsk() {
 /** 「查看完整回答」：切回能看到 DSH 界面的形态，并把窗口叫到前面。 */
 function openQuickInDsh() {
   if (activeSurface() === 'bubble') {
+    sessionSurface = 'bar'
     config.patch({ surface: 'bar' })
     pushState()          // 形态变化由 pushState 检测并切换窗口
   } else {
@@ -967,6 +1264,28 @@ async function loadDsh() {
   await dshView.webContents.loadURL(url).catch((error) => {
     logger.error(tr('log.uiLoadFailed', { message: error.message }))
   })
+  // 记下这页是照着哪个服务实例加载的：服务重启后 token 会换新的，
+  // 页面还连着旧的实例，界面就会停在半加载状态。
+  loadedUiToken = server.token ?? null
+}
+
+/**
+ * 重载 DSH 界面（不动服务、不重启客户端）。
+ *
+ * 这里刻意走 loadDsh() 而不是 webContents.reload()：reload 会沿用地址栏里那个
+ * `?token=`，而服务重启后旧 token 已经失效（cookie 也可能过期），直接 reload
+ * 可能停在 401 页面。loadDsh() 会重新签发 cookie / 取当前 token 再导航。
+ */
+function reloadUi(reason) {
+  if (!dshView || dshView.webContents.isDestroyed()) return { ok: false }
+  if (dshView.webContents.isLoading()) return { ok: false }
+  const snapshot = server ? server.snapshot() : { state: 'stopped' }
+  if (snapshot.state !== 'running' && snapshot.state !== 'external') return { ok: false }
+  if (logger) logger.info(tr('log.uiReload', { reason: reason || 'manual' }))
+  loadDsh().catch((error) => {
+    if (logger) logger.error(tr('log.uiLoadFailed', { message: error?.message || error }))
+  })
+  return { ok: true }
 }
 
 /** 服务未运行时收起 DSH 视图，露出窗口底色，状态由悬浮栏表达。
@@ -1051,6 +1370,7 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: tr('tray.showWindow'), click: () => openUi() },
     { label: tr('tray.toggleOverlay'), click: () => sendOverlay('toggle') },
+    { label: tr('tray.reloadUi'), enabled: active, click: () => reloadUi('tray') },
     { type: 'separator' },
     { label: tr('bar.start'), enabled: !active && !busy, click: () => doStart() },
     { label: tr('bar.stop'), enabled: active && !busy, click: () => doStop() },
@@ -1099,25 +1419,56 @@ function createTray() {
 
 // ---------------------------------------------------------------- 服务控制
 
-async function doStart() {
+function maybeEnterDshAfterStart() {
+  if (!config.all().openUiOnStart || HIDDEN) return
+  if (activeSurface() !== 'console') return
+  // 留 650ms 让用户看清进度条到 100% 就绪，再平滑切入 DSH 界面
+  setTimeout(() => {
+    const snap = server ? server.snapshot() : { state: 'stopped' }
+    if (snap.state !== 'running' && snap.state !== 'external') return
+    if (activeSurface() !== 'console') return
+    sessionSurface = 'bar'
+    pushState()
+  }, 650)
+}
+
+async function doStart({ skipPrepare = false } = {}) {
   const project = config.activeProject()
-  try {
-    prepareEnvironment()
-  } catch (error) {
-    logger.error(tr('log.envPrepFailed', { message: error.message }))
+  if (!project) return { ok: false, error: tr('quick.noProject') }
+  // 走我们自己的启动/重启流程时先清掉「页面属于哪个实例」的标记：
+  // 流程末尾会自己 loadDsh()，不必再让 state 监听补一次重载（否则会加载两遍）。
+  loadedUiToken = null
+  if (!startupState.active) {
+    startStartupTracking(skipPrepare ? 'probe' : 'prepare')
+  }
+  if (!skipPrepare) {
+    setStartupPhase('prepare')
+    try {
+      prepareEnvironment()
+    } catch (error) {
+      logger.error(tr('log.envPrepFailed', { message: error.message }))
+    }
   }
   const result = await server.start(project)
   pushState()
   if (result.ok) {
+    setStartupPhase('loading-ui', `127.0.0.1:${project.port}`)
     await loadDsh()
+    finishStartupTracking(result.external ? 'adopted' : 'ready', `127.0.0.1:${project.port}`)
     startBalancePolling()
+    pushState()
+    maybeEnterDshAfterStart()
   } else {
+    failStartupTracking(result.error || tr('dialog.unknownError'))
+    pushState()
     dialog.showErrorBox(tr('dialog.startFailed'), result.error || tr('dialog.unknownError'))
   }
   return result
 }
 
 async function doStop() {
+  loadedUiToken = null
+  resetStartupTracking()
   await server.stop()
   stopBalancePolling()
   balance = null
@@ -1128,12 +1479,22 @@ async function doStop() {
 
 async function doRestart() {
   const project = config.activeProject()
+  if (!project) return { ok: false, error: tr('quick.noProject') }
+  loadedUiToken = null
   stopBalancePolling()
+  startStartupTracking('prepare')
   const result = await server.restart(project)
   pushState()
   if (result.ok) {
+    setStartupPhase('loading-ui', `127.0.0.1:${project.port}`)
     await loadDsh()
+    finishStartupTracking(result.external ? 'adopted' : 'ready', `127.0.0.1:${project.port}`)
     startBalancePolling()
+    pushState()
+    maybeEnterDshAfterStart()
+  } else {
+    failStartupTracking(result.error || tr('dialog.unknownError'))
+    pushState()
   }
   return result
 }
@@ -1145,7 +1506,9 @@ async function switchProject(project) {
   const snapshot = server.snapshot()
   if (snapshot.state === 'running' || snapshot.state === 'external') {
     await loadDsh()
+    finishStartupTracking(snapshot.state === 'external' ? 'adopted' : 'ready', `127.0.0.1:${project.port}`)
   } else {
+    resetStartupTracking()
     showIdle()
     stopBalancePolling()
     balance = null
@@ -1155,6 +1518,15 @@ async function switchProject(project) {
 }
 
 // ---------------------------------------------------------------- 余额轮询
+
+function broadcastBalance() {
+  if (overlayView && !overlayView.webContents.isDestroyed()) {
+    overlayView.webContents.send('balance', balance)
+  }
+  if (bubbleWindow && !bubbleWindow.isDestroyed()) {
+    bubbleWindow.webContents.send('balance', balance)
+  }
+}
 
 function startBalancePolling() {
   stopBalancePolling()
@@ -1169,9 +1541,7 @@ function startBalancePolling() {
       balance = data && data.ok ? data : null
     }
     updateTray()
-    if (overlayView && !overlayView.webContents.isDestroyed()) {
-      overlayView.webContents.send('balance', balance)
-    }
+    broadcastBalance()
   }
   tick()
   balanceTimer = setInterval(tick, 30_000)
@@ -1193,6 +1563,17 @@ function hasPnpm() {
   }
 }
 
+/** 从插件命令的输出尾巴里挑一行最能说明问题的，供界面显示。 */
+function lastFailureLine(lines) {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = String(lines[i]).trim()
+    if (!line) continue
+    if (/error|ERR_|cannot |not found|denied|ENOENT|EACCES|失败|无法/i.test(line)) return line.slice(0, 300)
+  }
+  const last = lines.length > 0 ? String(lines[lines.length - 1]).trim() : ''
+  return last.slice(0, 300)
+}
+
 function runPluginCommand({ mode, name, spec }) {
   return new Promise((resolve) => {
     const runtime = resolveRuntime()
@@ -1201,8 +1582,17 @@ function runPluginCommand({ mode, name, spec }) {
       logger.error(error)
       return resolve({ ok: false, error })
     }
+    // 死链先清掉：否则 pnpm 装完之后 dsh 的收尾步骤会抛错，整条命令报失败
+    const prunedLinks = pruneDeadLinkDependencies(profileDir(dshHome()))
+    if (prunedLinks.length > 0) {
+      logger.error(tr('log.pluginPrunedLinks', { names: prunedLinks.join(', ') }))
+    }
+
+    // 没给 spec 时是「把随包的宠物插件装上」：它没有发布到 npm，按包名去 registry
+    // 找必然 404，所以直接用随包源码目录作为 link: 目标。
+    const petSource = bundledPluginDir(PET_NAME)
     const argsByMode = {
-      install: ['plugin', '--profile', 'web', 'add', spec || PET_SPEC],
+      install: ['plugin', '--profile', 'web', 'add', spec || (petSource ? `link:${petSource}` : PET_SPEC)],
       update: ['plugin', '--profile', 'web', 'update', name || PET_NAME],
       remove: ['plugin', '--profile', 'web', 'remove', name || PET_NAME],
     }
@@ -1224,8 +1614,23 @@ function runPluginCommand({ mode, name, spec }) {
         ...runtime.env,
       },
     })
-    child.stdout.on('data', (chunk) => logger.write('plugin', String(chunk)))
-    child.stderr.on('data', (chunk) => logger.write('plugin', String(chunk)))
+    // 留一份输出尾巴：失败时界面要能说出「为什么」，不能只显示一个 code
+    const tail = []
+    const remember = (chunk) => {
+      for (const line of String(chunk).split(/\r?\n/)) {
+        if (!line.trim()) continue
+        tail.push(line)
+        if (tail.length > 12) tail.shift()
+      }
+    }
+    child.stdout.on('data', (chunk) => {
+      logger.write('plugin', String(chunk))
+      remember(chunk)
+    })
+    child.stderr.on('data', (chunk) => {
+      logger.write('plugin', String(chunk))
+      remember(chunk)
+    })
     child.on('error', (error) => {
       logger.error(tr('log.pluginSpawnFailed', { message: error.message }))
       resolve({ ok: false, error: error.message })
@@ -1236,7 +1641,8 @@ function runPluginCommand({ mode, name, spec }) {
         logger.error(tr('log.pnpmMissing'))
       }
       pushState()
-      resolve({ ok: code === 0, code })
+      const ok = code === 0
+      resolve({ ok, code, detail: ok ? undefined : lastFailureLine(tail) })
     })
   })
 }
@@ -1288,6 +1694,7 @@ function registerIpc() {
     else if (value === 'bubble') next = 'bubble'
     else if (value === 'console') next = 'console'
     else next = 'bar'
+    sessionSurface = next
     config.patch({ surface: next, autoSurface: false })
     pushState()
     return next
@@ -1352,6 +1759,7 @@ function registerIpc() {
     const data = await fetchJson(`http://127.0.0.1:${project.port}/dsh-pet/balance.json`)
     balance = data && data.ok ? data : null
     updateTray()
+    broadcastBalance()
     return balance
   })
 
@@ -1399,7 +1807,7 @@ function registerIpc() {
    * 每次 config.patch() 都会落一次盘，直接表现就是拖动又卡又飘（实测就是这个问题）。
    * 所以 drag 阶段只改内存与 setBounds，位置在**松手那一次**（commit: true）才写盘。
    */
-  ipcMain.handle('overlay:move', (_event, payload) => {
+  function handleOverlayMove(payload) {
     if (!overlayView || overlayView.webContents.isDestroyed()) return { ok: false }
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false }
     const [windowWidth, windowHeight] = mainWindow.getContentSize()
@@ -1454,7 +1862,10 @@ function registerIpc() {
       markOverlayDragging()
     }
     return { ok: true, pos: clamped }
-  })
+  }
+
+  ipcMain.handle('overlay:move', (_event, payload) => handleOverlayMove(payload))
+  ipcMain.handle('overlay:resetPos', () => handleOverlayMove({ mode: 'reset' }))
 }
 
 // ---------------------------------------------------------------- 生命周期
@@ -1475,7 +1886,24 @@ app.whenReady().then(async () => {
   // 让 DSH 的界面语言与客户端保持一致（写 settings.yaml，DSH 监听该文件即时生效）
   syncLanguageToDsh()
 
-  server.on('state', () => pushState())
+  server.on('state', () => {
+    // 服务换了实例（重启后 token 会变）：页面还连着上一个实例，会话内容会
+    // 停在加载不出来的状态。这里主动把界面重新加载到新实例上。
+    const snapshot = server.snapshot()
+    const alive = snapshot.state === 'running' || snapshot.state === 'external'
+    if (alive && loadedUiToken !== null && snapshot.token !== loadedUiToken) {
+      reloadUi('server-instance-changed')
+    }
+    pushState()
+  })
+  server.on('progress', ({ phase, detail }) => {
+    if (phase === 'probe') setStartupPhase('probe', detail)
+    else if (phase === 'spawn') setStartupPhase('spawn', detail)
+    else if (phase === 'booting') setStartupPhase('booting', detail)
+    else if (phase === 'mounting') setStartupPhase('mounting', detail)
+    else if (phase === 'server-ready' || phase === 'adopted') setStartupPhase('loading-ui', detail)
+    else if (phase === 'error') failStartupTracking(detail)
+  })
   logger.on('line', (line) => {
     if (overlayView && !overlayView.webContents.isDestroyed()) {
       overlayView.webContents.send('log', line)
@@ -1492,7 +1920,22 @@ app.whenReady().then(async () => {
   createTray()
   createWindow()
 
-  // 首次运行：确保 DSH profile 存在且已启用随包插件（不依赖 pnpm）
+  // 等控制台视图完成首帧加载（兜底 500ms）后立即展示窗口，
+  // 确保客户端启动时**先进入控制台页面**，且深色主题首帧不闪白、不被后台启动阻塞。
+  await new Promise((resolve) => {
+    if (!overlayView || overlayView.webContents.isDestroyed() || !overlayView.webContents.isLoading()) {
+      return resolve()
+    }
+    let settled = false
+    const done = () => { if (!settled) { settled = true; resolve() } }
+    overlayView.webContents.once('did-finish-load', done)
+    setTimeout(done, 500)
+  })
+  pushState()
+  if (!HIDDEN) showWindow()
+
+  // 后台异步准备环境与服务，控制台进度条实时反馈每一阶段
+  startStartupTracking('prepare')
   try {
     prepareEnvironment()
   } catch (error) {
@@ -1502,6 +1945,7 @@ app.whenReady().then(async () => {
   const project = config.activeProject()
   if (project) {
     if (config.all().adoptExternal) {
+      setStartupPhase('probe', `127.0.0.1:${project.port}`)
       await server.refresh(project)
       if (server.snapshot().state === 'external') {
         logger.info(tr('log.adopted', { port: project.port }))
@@ -1510,18 +1954,22 @@ app.whenReady().then(async () => {
     }
     const snapshot = server.snapshot()
     if (snapshot.state === 'running' || snapshot.state === 'external') {
+      // 后台预加载 DSH 界面，但保持停留在控制台页面，等待用户点击进入
+      setStartupPhase('loading-ui', `127.0.0.1:${project.port}`)
       await loadDsh()
+      finishStartupTracking(snapshot.state === 'external' ? 'adopted' : 'ready', `127.0.0.1:${project.port}`)
     } else if (config.all().autoStartOnLaunch) {
-      // 双击即用：客户端起来就把服务拉起来，而不是停在占位页
       logger.info(tr('log.autoStart'))
-      await doStart()
+      await doStart({ skipPrepare: true })
     } else {
+      resetStartupTracking()
       showIdle()
     }
+  } else {
+    resetStartupTracking()
   }
 
   pushState()
-  if (!HIDDEN) showWindow()
 })
 
 app.on('window-all-closed', () => {
@@ -1532,6 +1980,7 @@ app.on('before-quit', async (event) => {
   if (quitAfterStop) return
   quitting = true
   stopBalancePolling()
+  stopStartupTicker()
   if (config.all().stopServerOnQuit && server && server.child) {
     event.preventDefault()
     quitAfterStop = true

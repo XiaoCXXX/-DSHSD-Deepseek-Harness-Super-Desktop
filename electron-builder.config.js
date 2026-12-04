@@ -41,8 +41,9 @@ function findNodeModulesDirs(root) {
 /** 为一个物料目录生成 extraResources 条目（含其内部各层 node_modules）。 */
 function resourceEntries(sourceDir, targetName) {
   if (!fs.existsSync(sourceDir)) return []
-  // *.orig 是 tools/patch-vendor-console.js 留下的补丁备份，不进安装包
-  const filter = ['**/*', '!**/*.orig']
+  // *.orig 是补丁备份；*.map / *.d.ts / *.d.cts / *.d.mts 为编译期产物，
+  // 排除后可将 resources/dsh 体积与文件数减半，显著降低首次启动时 Windows Defender 扫描耗时。
+  const filter = ['**/*', '!**/*.orig', '!**/*.map', '!**/*.d.ts', '!**/*.d.cts', '!**/*.d.mts']
   const entries = [
     // 普通文件与不含 node_modules 的部分
     { from: sourceDir, to: targetName, filter },

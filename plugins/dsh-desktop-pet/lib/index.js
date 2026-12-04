@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs'
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -236,40 +236,47 @@ var css = [
   //   「深蓝字压深色底」，完全读不了。这正是「设置界面字体有时变蓝、不可读」的原因。
   //   中间保留旧名字做一层兼容，以防上游日后改名。
   //   （牌子上的字是另一回事：它压在 PNG 牌子的浅色底上，必须固定深色，不走主题。）
-  '.dshwv-gear{position:absolute;top:calc(40.55% + 6px);right:6px;width:26px;height:26px;border:none;border-radius:50%;background:#2f5bd7;color:#fff;cursor:pointer;pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:0;z-index:2;opacity:0;transform:scale(.85);transition:opacity .16s ease,transform .18s cubic-bezier(.34,1.56,.64,1),background-color .16s ease}',
+  '.dshwv-gear{position:absolute;top:calc(40.55% + 6px);right:6px;width:26px;height:26px;border:0.5px solid rgba(255,255,255,.22);border-radius:50%;corner-shape:round;background:var(--dsw-alias-brand-primary,#4176E6);color:#fff;cursor:pointer;pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:0;z-index:2;opacity:0;transform:scale(.85);box-shadow:0 4px 12px color-mix(in srgb,var(--dsw-alias-brand-primary,#4176E6) 36%,transparent);transition:opacity .16s ease,transform .22s cubic-bezier(.34,1.56,.64,1),background-color .16s ease,box-shadow .16s ease}',
   '.dshwv-gear.dshwv-gear-visible{opacity:1;transform:scale(1)}',
-  '.dshwv-gear:hover{filter:brightness(1.12)}',
-  '.dshwv-gear svg{width:15px;height:15px;display:block;pointer-events:none}',
-  '.dshwv-gear:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#2f5bd7);outline-offset:2px}',
-  // 面板本体
-  '.dshwv-panel{--dshw-fg:var(--dsw-alias-label-primary,var(--dsw-alias-text-primary,#203170));--dshw-ui:color-mix(in srgb,var(--dshw-fg) 7%,transparent);--dshw-line:color-mix(in srgb,var(--dshw-fg) 20%,transparent);position:fixed;width:268px;max-height:min(74vh,520px);overflow-y:auto;overscroll-behavior:contain;background:var(--dsw-alias-bg-base,#fff);color:var(--dshw-fg);border:1px solid var(--dshw-line);border-radius:14px;padding:10px;opacity:0;transform:scale(.94) translateY(-6px);transform-origin:top right;transition:opacity .16s ease,transform .2s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:10000;box-shadow:0 10px 32px rgba(16,26,64,.22);font-size:12px}',
+  '.dshwv-gear:hover{filter:brightness(1.08);transform:scale(1.06) rotate(28deg)}',
+  '.dshwv-gear:active{transform:scale(.94) rotate(28deg)}',
+  '.dshwv-gear svg{width:14px;height:14px;display:block;pointer-events:none}',
+  '.dshwv-gear:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4176E6);outline-offset:2px}',
+  // 面板本体（对齐 DSH 原生超椭圆曲率、细线边框与分层阴影）
+  '@supports (corner-shape:superellipse(1.5)){.dshwv-panel,.dshwv-card,.dshwv-number,.dshwv-select{corner-shape:superellipse(1.5)}}',
+  '.dshwv-panel{--dshw-fg:var(--dsw-alias-label-primary,var(--dsw-alias-text-primary,#203170));--dshw-ui:color-mix(in srgb,var(--dshw-fg) 6%,transparent);--dshw-line:color-mix(in srgb,var(--dshw-fg) 18%,transparent);position:fixed;width:274px;max-height:min(74vh,520px);overflow-y:auto;overscroll-behavior:contain;background:var(--dsw-alias-bg-base,#fff);color:var(--dshw-fg);border:0.5px solid var(--dshw-line);border-radius:14px;padding:10px;opacity:0;transform:scale(.94) translateY(-6px);transform-origin:top right;transition:opacity .16s ease,transform .2s cubic-bezier(.34,1.56,.64,1);pointer-events:none;z-index:10000;box-shadow:0 0 0 0.5px var(--dshw-line),0 14px 36px rgba(15,23,42,.18),0 3px 10px rgba(15,23,42,.06);font:12px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}',
   '.dshwv-panel.dshwv-panel-open{opacity:1;transform:scale(1) translateY(0);pointer-events:auto}',
-  '.dshwv-panel::-webkit-scrollbar{width:8px}',
-  '.dshwv-panel::-webkit-scrollbar-thumb{background:var(--dshw-line);border-radius:4px}',
+  '.dshwv-panel::-webkit-scrollbar{width:5px}',
+  '.dshwv-panel::-webkit-scrollbar-track{background:transparent}',
+  '.dshwv-panel::-webkit-scrollbar-thumb{background:var(--dshw-line);border-radius:999px;corner-shape:round}',
   // 分组卡片
-  '.dshwv-card{background:var(--dshw-ui);border-radius:10px;padding:8px 10px;margin:0 0 8px}',
+  '.dshwv-card{background:var(--dshw-ui);border:0.5px solid color-mix(in srgb,var(--dshw-fg) 8%,transparent);border-radius:11px;padding:9px 11px;margin:0 0 8px}',
   '.dshwv-card:last-child{margin-bottom:0}',
-  '.dshwv-card-title{font-size:11px;font-weight:700;letter-spacing:.08em;opacity:.62;margin:0 0 6px}',
+  '.dshwv-card-title{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;opacity:.68;margin:0 0 7px}',
+  '.dshwv-card-title::before{content:"";width:5px;height:5px;border-radius:50%;corner-shape:round;background:var(--dsw-alias-brand-primary,#4176E6);opacity:.85;flex:none}',
   // 每行：左标签 + 右控件
-  '.dshwv-field{display:flex;align-items:center;gap:8px;min-height:26px;margin:4px 0}',
+  '.dshwv-field{display:flex;align-items:center;gap:8px;min-height:27px;margin:4px 0}',
   '.dshwv-field-label{flex:1;min-width:0}',
   // 有解释的行：悬停时标签下方出现虚线下划线，鼠标本身也给 help 光标
-  '.dshwv-field-label[data-hint]{cursor:help;border-bottom:1px dotted transparent}',
+  '.dshwv-field-label[data-hint]{cursor:help;border-bottom:1px dotted transparent;transition:border-color .14s ease}',
   '.dshwv-field-label[data-hint]:hover{border-bottom-color:var(--dshw-line)}',
-  '.dshwv-range{flex:0 0 96px;min-width:0;accent-color:var(--dsw-alias-brand-primary,#2f5bd7)}',
-  '.dshwv-number{width:48px;border:1px solid var(--dshw-line);border-radius:7px;padding:3px 5px;font-size:12px;color:inherit;background:var(--dsw-alias-bg-base,#fff);box-sizing:border-box;text-align:right}',
+  '.dshwv-range{flex:0 0 96px;min-width:0;accent-color:var(--dsw-alias-brand-primary,#4176E6);cursor:pointer}',
+  '.dshwv-number{width:50px;border:0.5px solid var(--dshw-line);border-radius:8px;padding:3.5px 6px;font-size:12px;font-variant-numeric:tabular-nums;color:inherit;background:var(--dsw-alias-bg-base,#fff);box-sizing:border-box;text-align:right;transition:border-color .15s ease,box-shadow .15s ease}',
+  '.dshwv-number:hover:not(:disabled){border-color:color-mix(in srgb,var(--dshw-fg) 30%,transparent)}',
   '.dshwv-number:disabled{opacity:.4;cursor:not-allowed}',
-  '.dshwv-number:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#2f5bd7);outline-offset:0}',
-  '.dshwv-select{flex:0 0 118px;border:1px solid var(--dshw-line);border-radius:7px;background:var(--dsw-alias-bg-base,#fff);color:inherit;font-size:12px;padding:4px 6px;cursor:pointer}',
-  '.dshwv-select:hover{background:var(--dshw-ui)}',
-  '.dshwv-select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#2f5bd7);outline-offset:0}',
+  '.dshwv-number:focus-visible{outline:none;border-color:var(--dsw-alias-brand-primary,#4176E6);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary,#4176E6) 24%,transparent)}',
+  '.dshwv-select{flex:0 0 118px;border:0.5px solid var(--dshw-line);border-radius:8px;background-color:var(--dsw-alias-bg-base,#fff);color:inherit;font-size:12px;padding:4px 7px;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,box-shadow .15s ease}',
+  '.dshwv-select:hover{background-color:color-mix(in srgb,var(--dshw-fg) 8%,var(--dsw-alias-bg-base,#fff));border-color:color-mix(in srgb,var(--dshw-fg) 30%,transparent)}',
+  '.dshwv-select option{background-color:var(--dsw-alias-bg-base,#fff);color:var(--dshw-fg)}',
+  '.dshwv-select:focus-visible{outline:none;border-color:var(--dsw-alias-brand-primary,#4176E6);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary,#4176E6) 24%,transparent)}',
   // 自绘开关：滑道用主题的「极淡底色」，打开时用品牌色
-  '.dshwv-switch{flex:0 0 auto;position:relative;width:34px;height:19px;border-radius:10px;background:var(--dshw-line);cursor:pointer;transition:background-color .18s ease;border:none;padding:0}',
-  '.dshwv-switch::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s cubic-bezier(.34,1.4,.5,1)}',
-  '.dshwv-switch[aria-checked="true"]{background:var(--dsw-alias-brand-primary,#2f5bd7)}',
+  '.dshwv-switch{flex:0 0 auto;position:relative;width:34px;height:19px;border-radius:999px;corner-shape:round;background:var(--dshw-line);cursor:pointer;transition:background-color .18s ease,box-shadow .18s ease;border:none;padding:0}',
+  '.dshwv-switch::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;corner-shape:round;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s cubic-bezier(.34,1.4,.5,1)}',
+  '.dshwv-switch[aria-checked="true"]{background:var(--dsw-alias-brand-primary,#4176E6)}',
   '.dshwv-switch[aria-checked="true"]::after{transform:translateX(15px)}',
+  '.dshwv-switch:hover:not(:disabled){filter:brightness(1.06)}',
   '.dshwv-switch:disabled{opacity:.4;cursor:not-allowed}',
-  '.dshwv-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#2f5bd7);outline-offset:2px}',
+  '.dshwv-switch:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary,#4176E6) 28%,transparent)}',
   '.dshwv-num-suffix{opacity:.55;flex:0 0 auto}',
   '.dshwv-volpct{flex:0 0 34px;text-align:right;opacity:.7;font-variant-numeric:tabular-nums}',
   '@media (prefers-reduced-motion:reduce){.dshwv-panel,.dshwv-gear,.dshwv-switch::after{transition:none!important}}'

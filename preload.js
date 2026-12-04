@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('dshClient', {
   overlayResetPos: () => ipcRenderer.invoke('overlay:resetPos'),
 
   onState: (callback) => ipcRenderer.on('state', (_event, state) => callback(state)),
+  onStartup: (callback) => ipcRenderer.on('startup', (_event, progress) => callback(progress)),
   onLog: (callback) => ipcRenderer.on('log', (_event, line) => callback(line)),
   onBalance: (callback) => ipcRenderer.on('balance', (_event, value) => callback(value)),
   onOverlayCommand: (callback) => ipcRenderer.on('overlay:command', (_event, command) => callback(command)),
