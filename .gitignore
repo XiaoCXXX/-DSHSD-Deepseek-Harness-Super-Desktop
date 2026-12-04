@@ -35,3 +35,7 @@ tools/update-release-notes.js
 installer/out/
 installer/obj/
 installer/payload/
+
+# 安装器编译中间产物（BuildInfo 生成文件 + 临时壳）
+installer/build/
+
