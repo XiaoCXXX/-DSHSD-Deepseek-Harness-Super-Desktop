@@ -289,17 +289,29 @@ async function phaseConsole() {
     const barActions = await evaluate(send, `(() => {
       const reload = document.getElementById('btnReloadUi')
       const bubble = document.getElementById('btnBubble')
+      const restart = document.getElementById('btnQuickRestart')
+      const glyph = (el) => {
+        const text = el ? el.querySelector('svg text') : null
+        return text ? text.textContent : null
+      }
       return {
         reload: Boolean(reload),
         reloadTitle: reload ? reload.title : '',
         reloadInActions: Boolean(reload && reload.closest('.bar-actions')),
         bubble: Boolean(bubble),
         leaveBubble: Boolean(document.getElementById('btnLeaveBubble')),
+        restartGlyph: glyph(restart),
+        reloadGlyph: glyph(reload),
+        restartTitle: restart ? restart.title : '',
       }
     })()`)
     note(barActions.reload && barActions.reloadInActions, '悬浮条有「重新加载界面」按钮')
     note(barActions.reloadTitle.length > 0, '按钮 title 已本地化', barActions.reloadTitle)
     note(barActions.bubble && !barActions.leaveBubble, '不再有单独的「关闭悬浮窗」按钮（由悬浮窗按钮切换）')
+    // 两个按钮原本都是循环箭头，靠圈内 S 区分：S = 系统级重载（重启服务），无 S = 重载界面
+    note(barActions.restartGlyph === 'S', '重启服务图标圈内有 S',
+      `${barActions.restartTitle} → ${barActions.restartGlyph}`)
+    note(barActions.reloadGlyph === null, '重载界面图标保持纯循环箭头（无 S）')
 
     // 点一下悬浮窗按钮：打开（悬浮窗是独立窗口，主窗口仍按悬浮条渲染，所以这里看
     // aria-pressed / title / 是否真的多了一个 bubble.html 目标）；再点一下：关闭。

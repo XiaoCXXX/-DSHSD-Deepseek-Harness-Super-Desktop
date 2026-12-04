@@ -21,6 +21,10 @@ const plugins = (name) => fs.readFileSync(`${root}/resources/plugins/${name}`, '
 const checks = [
   ['悬浮条有「重新加载界面」按钮', html.includes('id="btnReloadUi"') && html.includes('data-i18n-title="bar.reloadUi"')],
   ['重载按钮走 icon-btn 家族', /class="icon-btn" id="btnReloadUi"/.test(html)],
+  ['重启服务图标圈内有 S（悬浮条 + 控制台）', (html.match(/>S<\/text>/g) || []).length === 2],
+  ['悬浮窗的重启图标同样带 S', (bubbleHtml.match(/>S<\/text>/g) || []).length === 1],
+  ['重载界面图标保持纯循环箭头', !/id="btnReloadUi"[\s\S]{0,400}?<text/.test(html)],
+  ['S 用 currentColor 填充、不描边', html.includes('fill="currentColor" stroke="none">S</text>')],
   ['主进程暴露 ui:reload', main.includes("ipcMain.handle('ui:reload'")],
   ['preload 暴露 reloadUi', preload.includes('reloadUi: () => ipcRenderer.invoke')],
   ['渲染层绑定重载', js.includes("$('btnReloadUi').addEventListener")],
