@@ -32,19 +32,34 @@ DSH 桌面客户端是 **DeepSeek Harness（DSH）** 的 Windows 桌面宿主程
 | 项目 | 要求 |
 |---|---|
 | 操作系统 | Windows 10 / 11，x64 |
-| 磁盘空间 | 安装后约 500 MB |
-| 权限 | 管理员权限（安装程序为全机器安装） |
-| 预装运行时 | 无。**不需要** Node.js、pnpm 或 npx |
+| 磁盘空间 | 安装后约 1.2 GB（安装包 405 MB） |
+| 权限 | 默认**不需要**管理员：安装到 `%LOCALAPPDATA%\Programs\DSHSD`；自行改到受保护目录时才会提权 |
+| 预装运行时 | 无。**不需要** Node.js、pnpm 或 npx，也不需要 .NET SDK |
 | 凭据 | 使用者本人的 `DEEPSEEK_API_KEY` |
 
 ### 1.2 安装步骤
 
 1. 从 [Releases](../../releases) 下载 `DSHSD-Setup-<版本>.exe`，当前版本为 `1.5.0-dsh0.2.2-rc.5`。
-2. 运行安装程序并按提示操作。由于安装包为全机器安装，Windows 会请求一次提权，请予批准。
-3. 安装完成后，桌面会创建 **DSHSD** 快捷方式，并在「应用和功能」中登记卸载项。
+2. 运行安装程序。默认装到当前用户目录，**不会弹 UAC**；若把安装位置改到 `Program Files`
+   之类的受保护目录，安装程序会以管理员身份重新启动自身，此时才需要批准提权。
+3. 安装完成后，可按勾选创建 **DSHSD** 桌面 / 开始菜单快捷方式，并在「应用和功能」中登记卸载项。
 
-> 由早于 `1.0.0-HF1` 的版本升级时，卸载项可能出现两条。原因是该版本将安装方式由「当前用户」改
-> 为「全机器」，注册位置随之由 `HKCU` 迁移至 `HKLM`。原有的用户级条目可以删除。
+安装程序是本项目自带的（源码在 [`installer/`](installer/README.md)），不使用 NSIS / MSI：
+
+- 载荷按「每文件一条 deflate 流」打包，安装时多线程并行解压，1.17 GB / 4.3 万个文件约 80 秒落盘
+  （旧版 NSIS 逐文件写入要慢得多）；
+- 每个文件解压后立即校验 CRC-32，坏包会直接失败而不是留下半坏安装；
+- 界面是自绘的暗色向导，与客户端控制台同一套视觉语言。
+
+无人值守安装（CI / 批量部署）：
+
+```powershell
+.\DSHSD-Setup-<版本>.exe /S /D=D:\Apps\DSHSD /NODESKTOP /NOSTARTMENU /NOLAUNCH /LOG=%TEMP%\dshsd.log
+"D:\Apps\DSHSD\uninstall.exe" /S /KEEPDATA     # 卸载；/PURGEDATA 会同时删除用户数据
+```
+
+> 由早于 `1.0.0-HF1` 的版本升级时，卸载项可能出现两条。原因是旧安装方式为「全机器」，注册位置
+> 在 `HKLM`，而当前默认是「当前用户」的 `HKCU`。原有的机器级条目可以删除。
 
 ### 1.3 首次启动
 
@@ -286,17 +301,24 @@ node tools/run-electron.js tools/make-icon.js        # 重新生成 assets/icon.
 ### 4.2 打包
 
 ```powershell
-npm run build        # 生成 dist\DSHSD-Setup-<version>.exe
-npm run build:dir    # 仅生成免安装目录 dist\win-unpacked（调试用）
-npm run verify:build # 验证产物：运行打包后的可执行文件并探测其路由
+npm run stage            # 准备 vendor/（DSH 运行时 + 随包插件，构建时已裁剪）
+npm run build:payload    # dist-build\win-unpacked —— 安装包要分发的那棵树
+npm run build:installer  # dist-installer\DSHSD-Setup-<版本>.exe（含 .sha256 与 meta）
+npm run verify:installer # 静默安装到临时目录 → 校验文件树与 CRC → 卸载
+npm run verify:build     # 验证产物：运行打包后的可执行文件并探测其路由
 ```
+
+`npm run build` 仍然能产出旧版 NSIS 安装包，但 Release 分发的是 `build:installer` 的产物：
+一个自带界面的独立安装程序（见 [`installer/`](installer/README.md)），除了 Windows 自带的
+.NET Framework 编译器之外不需要任何工具链。
 
 物料准备由 `tools/stage-vendor.js` 完成：
 
-- `vendor/dsh/` —— 通过 `npm install @deepseek-ai/dsh@<版本>` 安装的 DSH 运行时（约 212 MB）；
-- `vendor/plugins/<名称>/` —— 内置插件，取自本仓库的 `plugins/`。
+- `vendor/dsh/` —— DSH 运行时；
+- `vendor/plugins/<名称>/` —— 内置插件，取自本仓库的 `plugins/`；
+- `vendor/plugins/dsh-plugin-subscriptions/` —— 构建时从 npm 取回，并把 peer 范围放宽到当前内核版本。
 
-可用环境变量覆盖默认值：`DSH_VERSION`（默认 `0.2.1-rc.2`）。
+可用环境变量覆盖默认值：`DSH_VERSION`（默认 `0.2.2-rc.5`）、`SUBSCRIPTIONS_VERSION`（默认 `0.9.9`）。
 
 #### 代码签名
 
@@ -349,10 +371,11 @@ dsh-client/
 │   ├── bubble.html/css/js      便携悬浮窗
 │   └── i18n.js                 渲染进程侧查表
 ├── plugins/                    内置 DSH 插件（唯一源头）
-├── nsis/                       安装程序定制
+├── installer/                  自带 UI 的安装程序（C# 源码 + 载荷格式）
+├── nsis/                       旧版安装程序定制（已不再随 Release 分发）
 ├── tools/                      自检、验证、预览、图标、物料准备
 ├── vendor/                     打包物料（构建时生成）
-└── dist/                       打包产物
+└── dist*/                      打包产物
 ```
 
 ---

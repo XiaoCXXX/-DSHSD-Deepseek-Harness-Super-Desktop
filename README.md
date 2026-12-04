@@ -37,23 +37,39 @@ of the uninstall entry.
 | Item | Requirement |
 |---|---|
 | Operating system | Windows 10 / 11, x64 |
-| Disk space | Approximately 500 MB after installation |
-| Privileges | Administrator (the installer is machine-wide) |
-| Pre-installed runtimes | None. Node.js, pnpm and npx are **not** required |
+| Disk space | Approximately 1.2 GB after installation (405 MB download) |
+| Privileges | **None** by default: installs into `%LOCALAPPDATA%\Programs\DSHSD`. Elevation is requested only when you pick a protected directory |
+| Pre-installed runtimes | None. Node.js, pnpm, npx and a .NET SDK are all **not** required |
 | Credentials | A personal `DEEPSEEK_API_KEY` |
 
 ### 1.2 Installation procedure
 
 1. Download `DSHSD-Setup-<version>.exe` from [Releases](../../releases). The current version is
    `1.5.0-dsh0.2.2-rc.5`.
-2. Run the installer and follow the prompts. Because the package installs machine-wide, Windows
-   requests elevation once; approve it.
-3. The installer creates a **DSHSD** shortcut on the desktop and an uninstall entry in
-   *Apps & features*.
+2. Run it. The default target is under the current user's profile, so Windows shows **no UAC
+   prompt**; choosing a protected directory such as `Program Files` makes the setup re-launch
+   itself elevated, and only then is approval required.
+3. On the options page, keep or clear the shortcuts; when it finishes, the chosen **DSHSD**
+   shortcut exists and an uninstall entry is registered in *Apps & features*.
+
+The setup is part of this repository ([`installer/`](installer/README.md)) rather than NSIS or MSI:
+
+- the payload stores one deflate stream per file and is extracted on several threads at once, so
+  1.17 GB across 43k files lands in about 80 seconds (the previous NSIS build wrote file by file);
+- every file is checked against its CRC-32 while being written, so a damaged payload fails loudly
+  instead of leaving a half-broken installation;
+- the wizard is drawn on a single dark GDI+ surface, matching the client console.
+
+Unattended installation:
+
+```powershell
+.\DSHSD-Setup-<version>.exe /S /D=D:\Apps\DSHSD /NODESKTOP /NOSTARTMENU /NOLAUNCH /LOG=%TEMP%\dshsd.log
+"D:\Apps\DSHSD\uninstall.exe" /S /KEEPDATA     # /PURGEDATA also deletes user data
+```
 
 > When upgrading from a build earlier than `1.0.0-HF1`, the uninstall entry may appear twice, because
-> that version changed from a per-user to a machine-wide installation and the registration moved from
-> `HKCU` to `HKLM`. The obsolete per-user entry can be removed.
+> that version registered a machine-wide installation in `HKLM` while the current default is per-user
+> under `HKCU`. The obsolete machine-wide entry can be removed.
 
 ### 1.3 First launch
 
@@ -324,18 +340,26 @@ node tools/run-electron.js tools/make-icon.js        # regenerate assets/icon.ic
 ### 4.2 Build
 
 ```powershell
-npm run build        # produces dist\DSHSD-Setup-<version>.exe
-npm run build:dir    # unpacked directory only (dist\win-unpacked), for debugging
-npm run verify:build # verify the artifact: run the packaged executable and probe its routes
+npm run stage             # stage vendor/ (DSH runtime + bundled plugins, pruned)
+npm run build:payload     # dist-build\win-unpacked — the tree the installer ships
+npm run build:installer   # dist-installer\DSHSD-Setup-<version>.exe (+ .sha256, meta)
+npm run verify:installer  # silent install → tree/CRC checks → uninstall, in a temp directory
+npm run verify:build      # run the packaged executable and probe its routes
 ```
+
+`npm run build` still produces the legacy NSIS installer, but releases ship the artifact from
+`build:installer`: a self-contained setup (see [`installer/`](installer/README.md)) that needs
+nothing beyond the .NET Framework compiler that ships with Windows.
 
 Vendor staging is performed by `tools/stage-vendor.js`:
 
-- `vendor/dsh/` — the DSH runtime, installed with `npm install @deepseek-ai/dsh@<version>` (about
-  212 MB);
-- `vendor/plugins/<name>/` — the bundled plugins, taken from `plugins/` in this repository.
+- `vendor/dsh/` — the DSH runtime, installed with `npm install @deepseek-ai/dsh@<version>`;
+- `vendor/plugins/<name>/` — the bundled plugins, taken from `plugins/` in this repository;
+- `vendor/plugins/dsh-plugin-subscriptions/` — downloaded from npm at build time, with its peer
+  ranges widened to the staged runtime version.
 
-Two environment variables override the defaults: `DSH_VERSION` (default `0.2.1-rc.2`).
+Two environment variables override the defaults: `DSH_VERSION` (default `0.2.2-rc.5`) and
+`SUBSCRIPTIONS_VERSION` (default `0.9.9`).
 
 #### Code signing
 
@@ -391,10 +415,20 @@ dsh-client/
 │   ├── bubble.html/css/js      portable floating window
 │   └── i18n.js                 renderer-side lookup
 ├── plugins/                    bundled DSH plugins (source of truth)
-├── nsis/                       installer customization
+├── installer/                  custom setup + uninstaller (C#, own UI, payload format)
+├── nsis/                       legacy installer customization (not shipped any more)
 ├── tools/                      self-checks, verification, preview, icon, vendor staging
 ├── vendor/                     build payload (generated)
-└── dist/                       build output
+└── dist*/                      build output
+```
+
+Build outputs, in order of use:
+
+```powershell
+npm run stage             # stage vendor/dsh + bundled plugins (prunes what never runs)
+npm run build:payload     # dist-build/win-unpacked (the tree the installer ships)
+npm run build:installer   # dist-installer/DSHSD-Setup-<version>.exe (+ .sha256, meta)
+npm run verify:installer  # silent install → tree/CRC checks → uninstall, all in a temp dir
 ```
 
 ---
