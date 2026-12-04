@@ -285,6 +285,46 @@ async function phaseConsole() {
     note(bar.panelHidden === true, '悬浮条默认收起', `${bar.w}×${bar.h}`)
     note(JSON.stringify(bar.sections) === JSON.stringify(['service', 'projects', 'plugins', 'superagent', 'logs', 'settings']), '悬浮条结构完整', bar.sections.join(' / '))
 
+    // 悬浮条按钮：手动重载界面（用户要求），以及「同一个悬浮窗按钮开/关悬浮窗」。
+    const barActions = await evaluate(send, `(() => {
+      const reload = document.getElementById('btnReloadUi')
+      const bubble = document.getElementById('btnBubble')
+      return {
+        reload: Boolean(reload),
+        reloadTitle: reload ? reload.title : '',
+        reloadInActions: Boolean(reload && reload.closest('.bar-actions')),
+        bubble: Boolean(bubble),
+        leaveBubble: Boolean(document.getElementById('btnLeaveBubble')),
+      }
+    })()`)
+    note(barActions.reload && barActions.reloadInActions, '悬浮条有「重新加载界面」按钮')
+    note(barActions.reloadTitle.length > 0, '按钮 title 已本地化', barActions.reloadTitle)
+    note(barActions.bubble && !barActions.leaveBubble, '不再有单独的「关闭悬浮窗」按钮（由悬浮窗按钮切换）')
+
+    // 点一下悬浮窗按钮：打开（悬浮窗是独立窗口，主窗口仍按悬浮条渲染，所以这里看
+    // aria-pressed / title / 是否真的多了一个 bubble.html 目标）；再点一下：关闭。
+    await evaluate(send, `document.getElementById('btnBubble').click()`)
+    await sleep(1500)
+    const opened = await evaluate(send, `(() => ({
+      title: document.getElementById('btnBubble').title,
+      pressed: document.getElementById('btnBubble').getAttribute('aria-pressed'),
+    }))()`)
+    const openedTargets = await cdpTargets(9231)
+    note(openedTargets && openedTargets.some((t) => t.url.includes('bubble.html')), '点悬浮窗按钮打开悬浮窗')
+    note(opened.pressed === 'true', '打开后按钮进入「已开」状态', String(opened.pressed))
+    note(opened.title === '关闭悬浮窗', '按钮提示改为「关闭悬浮窗」', opened.title)
+
+    await evaluate(send, `document.getElementById('btnBubble').click()`)
+    await sleep(1500)
+    const closed = await evaluate(send, `(() => ({
+      title: document.getElementById('btnBubble').title,
+      pressed: document.getElementById('btnBubble').getAttribute('aria-pressed'),
+      hasCloseButton: Boolean(document.querySelector('.bar-actions #btnLeaveBubble')),
+    }))()`)
+    note(closed.pressed === 'false', '再点同一个按钮关闭悬浮窗', String(closed.pressed))
+    note(closed.title === '便携悬浮窗', '按钮提示复位', closed.title)
+    note(closed.hasCloseButton === false, '悬浮条上没有额外的关闭按钮')
+
     await evaluate(send, `document.getElementById('btnToggle').click()`)
     await sleep(600)
     const expanded = await evaluate(send, `(() => {

@@ -206,27 +206,19 @@
     if (el && el.parentNode) el.parentNode.removeChild(el)
   }
 
-  // ---------------------------------------------------------------- 布局自愈
+  // ---------------------------------------------------------------- 布局诊断
   //
   // DSH 的会话视图有一个「会话一直停在加载中」的坏状态（settling）：输入框不是
   // sticky 在底部，而是直接排在**空的**内容区最上面，正文一片空白；内容区高度也
-  // 可能整个塌掉。两种形态都只能靠重新加载页面复位（根因见仓库
-  // lib/vendor-patch.js 里的会话日志 dispose 补丁）。
-  //
-  // 页面里这一段是最后一道保险，网页端（Chrome）和桌面客户端都覆盖：
-  // 真卡住了就自己 reload 一次，不用用户去手动刷新。限流：至少隔 60 秒、
-  // 每页最多 3 次，避免抖动时反复刷新。
+  // 可能整个塌掉。这里**只做诊断**（把几何快照写进 localStorage 便于排查），
+  // 不再自动 reload 页面：自动重载会打断正在输入的内容，改由用户用悬浮条上的
+  // 「重新加载界面」按钮手动执行（见 renderer/control.html 的 btnReloadUi）。
   var LAYOUT_GUARD_MS = 4000
-  var LAYOUT_RELOAD_GAP_MS = 60000
-  var LAYOUT_MAX_RELOADS = 3
   var LAYOUT_SETTLING_STREAK = 8
   /** active 却一条轮次都没有，连续这么多个 tick（4s × 4 ≈ 16s）就判定历史没加载出来。 */
   var LAYOUT_EMPTY_STREAK = 4
   var layoutSettlingStreak = 0
   var layoutEmptyStreak = 0
-  var layoutLastReload = 0
-  var layoutReloads = 0
-  var layoutArmedAt = Date.now()
 
   /**
    * 现在的页面是不是坏布局。
@@ -272,21 +264,6 @@
     } catch (error) {
       return null
     }
-  }
-
-  function guardLayout() {
-    // 刚加载的头几秒不判：样式/数据都还在到位。
-    if (Date.now() - layoutArmedAt < LAYOUT_GUARD_MS * 2) return
-    var why = layoutDiagnosis()
-    if (!why) return
-    var now = Date.now()
-    if (now - layoutLastReload < LAYOUT_RELOAD_GAP_MS) return
-    if (layoutReloads >= LAYOUT_MAX_RELOADS) return
-    layoutLastReload = now
-    layoutReloads += 1
-    layoutSettlingStreak = 0
-    layoutEmptyStreak = 0
-    window.location.reload()
   }
 
   /**
@@ -359,7 +336,7 @@
       if (json !== lastDiagJson) {
         lastDiagJson = json
         window.localStorage.setItem(DIAG_KEY, json)
-        // 坏布局的快照单独留一份：自愈会重载页面，重载后这份证据不能被健康快照冲掉。
+        // 坏布局的快照单独留一份，避免被后续的健康快照冲掉，方便事后定位。
         if (payload.diag) {
           try { window.localStorage.setItem(DIAG_BROKEN_KEY, json) } catch (e) { /* 配额满等，忽略 */ }
         }
@@ -376,10 +353,8 @@
     setInterval(poll, POLL_MS)
     document.addEventListener('visibilitychange', function () { if (!document.hidden) poll() })
     writeLayoutDiagnostics()
-    setInterval(function () {
-      writeLayoutDiagnostics()
-      guardLayout()
-    }, LAYOUT_GUARD_MS)
+    // 只写诊断，不自动重载：重载由用户点悬浮条上的「重新加载界面」手动触发。
+    setInterval(writeLayoutDiagnostics, LAYOUT_GUARD_MS)
   }
 
   // 供调试：window.__dshThemePack
@@ -394,8 +369,8 @@
     diagnoseLayout: function () { return layoutDiagnosis() },
     /** 立刻把布局快照写进 localStorage，并返回它。 */
     dumpLayout: function () { writeLayoutDiagnostics(); try { return JSON.parse(window.localStorage.getItem(DIAG_KEY) || 'null') } catch (e) { return null } },
-    /** 布局自愈的计数（reloads/lastReload）。 */
-    layoutGuard: function () { return { reloads: layoutReloads, lastReload: layoutLastReload, armedAt: layoutArmedAt } },
+    /** 已移除自动重载：保留一个恒为 autoReload:false 的说明性入口，便于外部确认状态。 */
+    layoutGuard: function () { return { autoReload: false } },
   }
 
 

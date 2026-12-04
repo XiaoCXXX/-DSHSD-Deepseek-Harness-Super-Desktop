@@ -1665,6 +1665,8 @@ function registerIpc() {
   ipcMain.handle('app:hideWindow', () => { if (mainWindow) mainWindow.hide(); return { ok: true } })
   // 悬浮窗的 ✕ 走这条：收悬浮窗、回主界面，不碰主窗口的显示状态
   ipcMain.handle('bubble:close', () => closeBubbleWindow())
+  // 悬浮条上的「重新加载界面」：只重载 DSH 视图，不动服务与客户端进程
+  ipcMain.handle('ui:reload', () => reloadUi('manual'))
 
   ipcMain.handle('server:start', () => doStart())
   ipcMain.handle('server:stop', () => doStop())

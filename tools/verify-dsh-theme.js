@@ -99,6 +99,10 @@ const DSH_PROBE = `(() => {
     scriptTag: Boolean(document.querySelector('script[src="/dsh-theme/theme.js"]')),
     applier: typeof window.__dshThemePack === 'object' && window.__dshThemePack !== null,
     appliedTheme: window.__dshThemePack ? window.__dshThemePack.appliedTheme : null,
+    // 布局自动重载已被移除：applier 只诊断、不 reload（改由悬浮条按钮手动触发）
+    layoutGuard: window.__dshThemePack && window.__dshThemePack.layoutGuard
+      ? window.__dshThemePack.layoutGuard()
+      : null,
     darkAttr: body.hasAttribute('data-ds-dark-theme'),
     bodyVar: read(body),
     rootVar: read(root),
@@ -182,6 +186,11 @@ async function main() {
     note(state.scriptTag, 'DSH 页面已注入 /dsh-theme/theme.js')
     note(state.applier, 'applier 脚本已执行（window.__dshThemePack）')
     note(state.appliedTheme === 'ocean', 'applier 已应用 ocean', String(state.appliedTheme))
+    // 用户要求删掉「检测到布局异常就自动重载页面」：这里确认 applier 只剩诊断
+    note(state.layoutGuard !== null && state.layoutGuard.autoReload === false,
+      '布局自动重载已移除（只诊断、不刷新）', JSON.stringify(state.layoutGuard))
+    const applierSource = fs.readFileSync(path.join(ROOT, 'plugins', 'dsh-theme-pack', 'lib', 'applier.browser.js'), 'utf8')
+    note(!/location\.reload/.test(applierSource), 'applier 源码里不再有 location.reload')
     note(state.rootVar.toUpperCase() === '#0B2233', '--dsw-alias-bg-base 被改写为 ocean 底色', state.rootVar)
     note(state.bodyVar.toUpperCase() === '#0B2233', 'body 上同样生效', state.bodyVar)
     note(state.darkAttr === true, 'ocean 是暗色主题 → 已钉住 data-ds-dark-theme')

@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('dshClient', {
   hideWindow: () => ipcRenderer.invoke('app:hideWindow'),
   /** 悬浮窗的 ✕：收悬浮窗、回主界面（不等于隐藏主窗口）。 */
   closeBubble: () => ipcRenderer.invoke('bubble:close'),
+  /** 悬浮条上的「重新加载界面」：只重载 DSH 视图。 */
+  reloadUi: () => ipcRenderer.invoke('ui:reload'),
 
   start: () => ipcRenderer.invoke('server:start'),
   stop: () => ipcRenderer.invoke('server:stop'),

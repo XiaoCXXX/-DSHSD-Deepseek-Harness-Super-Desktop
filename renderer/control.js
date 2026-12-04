@@ -132,10 +132,16 @@ function applySurface() {
   const raw = (current && current.surface) || 'bar'
   // 悬浮窗是**另一个窗口**，主窗口在它打开时照常显示；这里按悬浮条渲染即可
   const next = raw === 'console' ? 'console' : 'bar'
-  // 悬浮窗开着时，主界面要能把它关掉
+  // 悬浮窗开着时，同一个悬浮窗按钮变成「关掉它」（不再有单独的关闭按钮）
   const inBubble = raw === 'bubble'
-  const back = $('btnLeaveBubble')
-  if (back) back.hidden = !inBubble
+  const bubbleButton = $('btnBubble')
+  if (bubbleButton) {
+    const key = inBubble ? 'surface.closeBubble' : 'surface.toBubble'
+    bubbleButton.dataset.i18nTitle = key
+    bubbleButton.title = t(key)
+    bubbleButton.setAttribute('aria-pressed', inBubble ? 'true' : 'false')
+    bubbleButton.classList.toggle('is-open', inBubble)
+  }
   const changed = next !== lastSurface
   document.documentElement.dataset.surface = next
   document.body.dataset.surface = next
@@ -831,8 +837,14 @@ function bind() {
   // 界面形态手动切换：悬浮条里是图标、控制台里是带文字的按钮，行为一致
   $('btnSurfaceBar').addEventListener('click', () => api.setSurface('toggle'))
   $('btnSurfaceConsole').addEventListener('click', () => api.setSurface('toggle'))
-  $('btnBubble').addEventListener('click', () => api.setSurface('bubble'))
-  $('btnLeaveBubble').addEventListener('click', () => api.setSurface('bar'))
+  // 同一个按钮开/关悬浮窗：开着时再按就是关掉（不再有单独的「关闭悬浮窗」按钮）
+  $('btnBubble').addEventListener('click', () => {
+    const open = Boolean(current && current.surface === 'bubble')
+    if (open) api.closeBubble()
+    else api.setSurface('bubble')
+  })
+  // 手动重载 DSH 界面：只重载视图，不动服务
+  $('btnReloadUi').addEventListener('click', () => api.reloadUi())
   $('optAutoSurface').addEventListener('change', (e) => api.patchConfig({ autoSurface: e.target.checked }))
 
   $('optQuickSession').addEventListener('change', (e) => {

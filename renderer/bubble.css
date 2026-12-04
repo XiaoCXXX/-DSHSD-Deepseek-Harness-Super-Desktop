@@ -231,8 +231,7 @@ html, body {
   border-color: color-mix(in srgb, var(--c-success) 42%, transparent);
   color: var(--c-success);
 }
-.icon-btn.stop-btn:hover:not(:disabled),
-.icon-btn.close-btn:hover:not(:disabled) {
+.icon-btn.stop-btn:hover:not(:disabled) {
   background: var(--c-danger-soft);
   border-color: color-mix(in srgb, var(--c-danger) 42%, transparent);
   color: var(--c-danger);

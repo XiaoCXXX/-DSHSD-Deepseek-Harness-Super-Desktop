@@ -20,7 +20,6 @@
     stop: document.getElementById('btnStop'),
     restart: document.getElementById('btnRestart'),
     openDsh: document.getElementById('btnOpenDsh'),
-    hide: document.getElementById('btnHide'),
     thread: document.getElementById('thread'),
     empty: document.getElementById('empty'),
     input: document.getElementById('input'),
@@ -333,7 +332,9 @@
   els.stop.addEventListener('click', () => api.stop())
   els.restart.addEventListener('click', () => api.restart())
   els.openDsh.addEventListener('click', () => api.quickOpenInDsh())
-  els.hide.addEventListener('click', () => api.closeBubble())
+
+  // 悬浮窗自己不再有关闭按钮：隐藏/关掉它由悬浮条上那个悬浮窗按钮切换
+  // （同一按钮开、同一按钮关，见 renderer/control.js 的 btnBubble 绑定）。
 
   // ------------------------------------------------------------ 事件
 
