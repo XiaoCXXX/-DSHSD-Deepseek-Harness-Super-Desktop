@@ -1,0 +1,4 @@
+DSH 客户端 GUI：视觉设计由 Gemini 完成且已不可访问，规范冻结在 docs/GUI_DESIGN_LANGUAGE.md。
+修改任何界面（控制台、悬浮条、便携悬浮窗、截图层、主题、图标、文案、动效）前，先完整读取该文件并遵守。
+禁止手改生成物 renderer/theme-tokens.css（改色请改 lib/themes.js 后运行 node tools/gen-theme-css.js）；
+禁止另起一套视觉风格；新文案必须中英双语；用户内容只用文本节点，图标只用内联 SVG。

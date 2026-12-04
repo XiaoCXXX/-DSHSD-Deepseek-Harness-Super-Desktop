@@ -28,6 +28,12 @@ of the uninstall entry.
 > DeepSeek. The maintainer's role is to direct the agent and to verify that the information presented
 > here is accurate.
 
+> **Read before developing.** The client's own UI was originally designed by Gemini, which is no
+> longer accessible; its visual language has been reverse-engineered and frozen in
+> [the GUI design language spec](docs/GUI_DESIGN_LANGUAGE.md). Every model or developer changing UI,
+> theming, icons, copy or motion must read that document first. `AGENTS.md` / `CLAUDE.md` surface this
+> requirement automatically at session start.
+
 ---
 
 ## 1. Installation and first launch
