@@ -238,11 +238,13 @@
         </button>
         <div class="acc-body">
           <div class="sa-box" id="saBox" data-state="stopped">
-            <div class="sa-head">
-              <span class="sa-dot" aria-hidden="true"></span>
-              <span class="sa-state" id="saStateLabel">--</span>
-              <span class="sa-meta" id="saMeta"></span>
+            <div class="row">
+              <span class="status-pill" id="saPill" data-state="stopped">
+                <span class="dot" id="saDot" aria-hidden="true"></span>
+                <span class="bar-state" id="saStateLabel">--</span>
+              </span>
             </div>
+            <p class="meta" id="saMeta">—</p>
             <div class="row">
               <button class="btn tiny primary" id="btnSaStart" data-i18n="superagent.start">启动 Superagent</button>
               <button class="btn tiny" id="btnSaStop" data-i18n="superagent.stop">停止</button>
@@ -252,15 +254,13 @@
               <button class="btn tiny ghost" id="btnSaOpenBrowser" data-i18n="superagent.openBrowser">在浏览器打开面板</button>
               <button class="btn tiny ghost" id="btnSaOpenWindow" data-i18n="superagent.openWindow">在本窗口打开面板</button>
             </div>
-            <div class="sa-fields">
-              <label class="field"><span data-i18n="superagent.port">面板端口</span>
-                <input id="saPort" type="number" min="1" max="65535" value="3082" />
-              </label>
-              <label class="toggle">
-                <input type="checkbox" id="saAutoStart" />
-                <span data-i18n="superagent.autoStart">启动客户端时一并拉起 Superagent</span>
-              </label>
-            </div>
+            <label class="field"><span data-i18n="superagent.port">面板端口</span>
+              <input id="saPort" type="number" min="1" max="65535" value="3082" />
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="saAutoStart" />
+              <span data-i18n="superagent.autoStart">启动客户端时一并拉起 Superagent</span>
+            </label>
             <p class="hint" id="saHint" data-i18n="superagent.hint">独立 profile 与端口，和主服务同时运行；策略在它自己的面板里配置。</p>
             <pre class="sa-log" id="saLog" hidden></pre>
           </div>

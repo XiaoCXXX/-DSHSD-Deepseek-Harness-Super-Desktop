@@ -628,19 +628,37 @@ function renderSuperagent() {
   const sa = (current && current.superagent) || null
   const state = sa ? String(sa.state || 'stopped') : 'stopped'
   box.dataset.state = state
+
+  // 文案按状态契约取值：failed 也回落成「已停止」，颜色由 data-state 表达（§2.10、§3.2）
+  const stateText = sa ? t(`state.${state === 'failed' ? 'stopped' : state}`) : '--'
+
+  // 折叠头徽标 + 状态胶囊：两侧同源，避免出现「徽标在跑、胶囊说停」的分裂感
   const badge = $('saState')
   if (badge) {
     badge.dataset.state = state
-    badge.textContent = sa ? t(`state.${state === 'failed' ? 'stopped' : state}`) : '--'
+    badge.textContent = stateText
+    badge.title = stateText
+  }
+  const pill = $('saPill')
+  if (pill) {
+    pill.dataset.state = state
+    pill.title = stateText
+  }
+  const dot = $('saDot')
+  if (dot) {
+    // .dot 的状态是 class（running/external/starting/stopping），不是 data-state
+    dot.className = state === 'running' || state === 'external' || state === 'starting' || state === 'stopping'
+      ? `dot ${state}`
+      : 'dot'
   }
   const label = $('saStateLabel')
-  if (label) label.textContent = sa ? t(`state.${state === 'failed' ? 'stopped' : state}`) : '--'
+  if (label) label.textContent = stateText
 
   const meta = $('saMeta')
   if (meta) {
-    if (!sa) meta.textContent = ''
+    if (!sa) meta.textContent = '—'
     else if (!sa.deployed) meta.textContent = t('superagent.notDeployed')
-    else if (state === 'running') meta.textContent = `${sa.url}`
+    else if (state === 'running') meta.textContent = sa.url
     else meta.textContent = t('superagent.profile', { profile: sa.profile, port: sa.port })
   }
 
@@ -661,12 +679,19 @@ function renderSuperagent() {
   if (portInput) portInput.disabled = running || busy
   if ($('saAutoStart')) $('saAutoStart').checked = Boolean(sa && sa.autoStart)
 
+  // 提示行按 §7.4：失败态用 .hint.error，其余是普通 hint
   const hint = $('saHint')
   if (hint) {
-    if (sa && !sa.deployed) hint.textContent = t('superagent.notDeployed')
-    else if (state === 'running') hint.textContent = t('superagent.readyHint')
-    else if (state === 'failed' && sa && sa.lastError) hint.textContent = sa.lastError
-    else hint.textContent = t('superagent.hint')
+    let text = t('superagent.hint')
+    let isError = false
+    if (sa && !sa.deployed) text = t('superagent.notDeployed')
+    else if (state === 'running') text = t('superagent.readyHint')
+    else if (state === 'failed' && sa && sa.lastError) {
+      text = sa.lastError
+      isError = true
+    }
+    hint.textContent = text
+    hint.classList.toggle('error', isError)
   }
 
   const logBox = $('saLog')

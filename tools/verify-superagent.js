@@ -103,6 +103,29 @@ async function launch(userData, cdpPort) {
 
 async function main() {
   fs.rmSync(OUT_DIR, { recursive: true, force: true })
+
+  // 端口上若已经有人（例如手工 `dsh superagent` 起了一个），客户端会走「接管展示」分支，
+  // 那样测不到真实的 spawn / 令牌路径。这里先请走监听者，并在日志里说明。
+  const busy = await new Promise((resolve) => {
+    const socket = require('node:net').connect({ host: '127.0.0.1', port: SA_PORT })
+    socket.setTimeout(1200)
+    socket.once('connect', () => { socket.destroy(); resolve(true) })
+    socket.once('timeout', () => { socket.destroy(); resolve(false) })
+    socket.once('error', () => resolve(false))
+  })
+  if (busy) {
+    console.log(`  ⚠️  端口 ${SA_PORT} 已被占用，清理后继续（这是验证脚本的测试端口）`)
+    try {
+      const out = execFileSync('netstat', ['-ano'], { encoding: 'utf8', windowsHide: true })
+      const line = out.split(/\r?\n/).find((entry) => new RegExp(`:${SA_PORT}\\s+.*LISTENING`).test(entry))
+      const pid = line ? line.trim().split(/\s+/).pop() : null
+      if (pid) execFileSync('taskkill', ['/PID', pid, '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    } catch {
+      /* 清不掉就让后面的断言如实失败 */
+    }
+    await sleep(1200)
+  }
+
   const userData = path.join(OUT_DIR, 'userdata')
   writeConfig(userData, {
     version: 1,

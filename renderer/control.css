@@ -1239,104 +1239,67 @@ body[data-surface="console"] .logs { height: 260px; }
 
 /* ---------------------------------------------------------------- Superagent */
 
-.sa-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/*
+ * 这里只补卡片自己的节奏与两个专用元素；结构、状态、表单全部复用既有家族：
+ *   .status-pill / .dot / .bar-state  状态胶囊与圆点（§7.2）
+ *   .badge                            折叠头上的状态徽标（§7.2）
+ *   .meta                             地址 · profile 的等宽灰底卡（§7.4）
+ *   .row / .field / .toggle / .hint   按钮行与表单（§6.2、§7.4）
+ *   .sa-log                           运行日志尾部，10px 等宽、可选中（§7.4）
+ */
+.sa-box .row + .field,
+.sa-box .row + .toggle,
+.sa-box .field + .toggle,
+.sa-box .toggle + .hint {
+  margin-top: 6px;
 }
-.sa-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.sa-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  corner-shape: round;
-  flex: none;
-  background: var(--c-text-mute);
-  transition: background-color .2s ease, box-shadow .2s ease;
-}
-.sa-box[data-state="running"] .sa-dot {
-  background: var(--c-success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-success) 22%, transparent);
-}
-.sa-box[data-state="starting"] .sa-dot,
-.sa-box[data-state="stopping"] .sa-dot {
-  background: var(--c-warning);
-  animation: pulse-dot 1.3s ease-in-out infinite;
-}
-.sa-box[data-state="failed"] .sa-dot {
-  background: var(--c-danger);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-danger) 20%, transparent);
-}
-.sa-state {
-  font-size: 11.5px;
-  font-weight: 600;
+
+.sa-box .field input {
+  width: 96px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--c-border);
+  background: var(--c-input-bg);
   color: var(--c-text);
-  white-space: nowrap;
-}
-.sa-meta {
-  flex: 1;
-  min-width: 0;
-  font-size: 10.5px;
-  color: var(--c-text-mute);
-  font-family: "SF Mono", "JetBrains Mono", Consolas, monospace;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sa-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 2px;
-  border-top: 0.5px solid var(--c-hairline);
-}
-.sa-fields .field input {
   font: inherit;
   font-size: 11.5px;
-  color: var(--c-text);
-  background: var(--c-input-bg);
-  border: 0.5px solid var(--c-hairline-strong);
-  border-radius: 8px;
-  padding: 4px 8px;
-  width: 96px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.sa-fields .field input:focus-visible {
-  outline: 2px solid var(--c-accent);
-  outline-offset: 0;
+.sa-box .field input:focus-visible {
+  outline: none;
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px var(--c-focus-ring);
 }
+
 .sa-log {
-  margin: 0;
+  margin: 8px 0 0;
   padding: 7px 9px;
   max-height: 96px;
   overflow: auto;
   border-radius: 8px;
   background: var(--c-logs-bg);
   border: 0.5px solid var(--c-hairline);
-  font: 10px/1.5 "SF Mono", "JetBrains Mono", Consolas, monospace;
+  font: 10px/1.5 "SF Mono", "JetBrains Mono", Consolas, "Cascadia Mono", monospace;
   color: var(--c-text-mute);
   white-space: pre-wrap;
   word-break: break-all;
   user-select: text;
 }
 .sa-log[hidden] { display: none; }
+
+/* 折叠头徽标：只有运行 / 失败两个状态着色，其余沿用 .badge 默认（§3.2、§7.4） */
 #saState[data-state="running"] {
   color: var(--c-success);
   background: var(--c-success-soft);
-  border-color: color-mix(in srgb, var(--c-success) 34%, transparent);
+  border-color: color-mix(in srgb, var(--c-success) 26%, transparent);
 }
 #saState[data-state="failed"] {
   color: var(--c-danger);
   background: var(--c-danger-soft);
-  border-color: color-mix(in srgb, var(--c-danger) 34%, transparent);
+  border-color: color-mix(in srgb, var(--c-danger) 38%, transparent);
 }
-#saState[data-state="running"]::after { content: ""; }
+
 
 /* ================================================================ 动效 */
 
