@@ -318,21 +318,25 @@ namespace Dshsd.Setup
                 g.FillRectangle(brush, rail);
             }
 
-            // 徽标：圆角方块 + 鲸鱼 + 顶点高光
+            // 徽标：直接用软件图标（构建时把 assets/icon.ico 的 128px PNG 嵌进 exe）
             int badge = S(46f);
             Rectangle badgeRect = new Rectangle(S(26f), S(34f), badge, badge);
-            using (LinearGradientBrush brush = new LinearGradientBrush(
-                badgeRect,
-                Theme.Blend(Theme.Accent, Color.White, 0.12f),
-                Theme.AccentDeep,
-                LinearGradientMode.Vertical))
+            if (!DrawBrandIcon(g, badgeRect))
             {
-                using (GraphicsPath path = Theme.RoundRect(badgeRect, S(13f)))
+                // 资源缺失时退回矢量鲸鱼，安装向导不会因此崩掉
+                using (LinearGradientBrush brush = new LinearGradientBrush(
+                    badgeRect,
+                    Theme.Blend(Theme.Accent, Color.White, 0.12f),
+                    Theme.AccentDeep,
+                    LinearGradientMode.Vertical))
                 {
-                    g.FillPath(brush, path);
+                    using (GraphicsPath path = Theme.RoundRect(badgeRect, S(13f)))
+                    {
+                        g.FillPath(brush, path);
+                    }
                 }
+                Theme.DrawWhale(g, new RectangleF(badgeRect.X + badge * 0.16f, badgeRect.Y + badge * 0.2f, badge * 0.68f, badge * 0.6f), Color.White);
             }
-            Theme.DrawWhale(g, new RectangleF(badgeRect.X + badge * 0.16f, badgeRect.Y + badge * 0.2f, badge * 0.68f, badge * 0.6f), Color.White);
 
             using (Font title = Theme.Ui(15f, FontStyle.Bold))
             using (Font tagline = Theme.Ui(8.5f, FontStyle.Regular))
@@ -364,6 +368,65 @@ namespace Dshsd.Setup
                 string summary = Loc.Size(BuildInfo.PayloadBytes) + " · " + BuildInfo.PayloadFiles + " files";
                 Theme.Label(g, summary, foot, Theme.TextMute, new Rectangle(S(28f), ClientSize.Height - S(38f), RailWidth - S(48f), S(18f)), left);
             }
+        }
+
+        /// <summary>
+        /// 把嵌进 exe 的软件图标画进徽标方块（圆角裁切）。
+        ///
+        /// 图标来自 assets/icon.ico 的 128px PNG 档，构建时以 /resource: 嵌入；
+        /// 读不到就返回 false，由调用方退回矢量鲸鱼。
+        /// </summary>
+        private static bool DrawBrandIcon(Graphics g, Rectangle box)
+        {
+            Bitmap icon = BrandIcon();
+            if (icon == null) return false;
+            GraphicsState state = g.Save();
+            try
+            {
+                using (GraphicsPath clip = Theme.RoundRect(box, (int)Math.Round(box.Width * 0.28f)))
+                {
+                    g.SetClip(clip);
+                }
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(icon, box);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
+        private static Bitmap _brandIcon;
+        private static bool _brandIconTried;
+
+        /// <summary>懒加载嵌入的图标位图；只尝试一次，失败后一直走矢量兜底。</summary>
+        private static Bitmap BrandIcon()
+        {
+            if (_brandIconTried) return _brandIcon;
+            _brandIconTried = true;
+            try
+            {
+                System.IO.Stream stream = typeof(ShellForm).Assembly.GetManifestResourceStream("DSHSD.BrandIcon.png");
+                if (stream == null) return null;
+                using (stream)
+                {
+                    using (Bitmap loaded = new Bitmap(stream))
+                    {
+                        _brandIcon = new Bitmap(loaded);
+                    }
+                }
+            }
+            catch
+            {
+                _brandIcon = null;
+            }
+            return _brandIcon;
         }
 
         private void Rule(Graphics g, int y)

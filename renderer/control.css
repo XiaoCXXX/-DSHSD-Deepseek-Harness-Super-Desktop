@@ -828,14 +828,18 @@ body[data-surface="console"] .brand-badge {
   height: 40px;
   flex: none;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--c-btn-primary-bg), var(--c-badge-grad-end));
-  color: var(--c-btn-primary-text);
+  /* 徽标就是软件图标本身：不叠渐变、不染色，只负责圆角与投影 */
+  overflow: hidden;
+  background: var(--c-surface);
   box-shadow: 0 4px 14px color-mix(in srgb, var(--c-btn-primary-bg) 28%, transparent);
 }
-body[data-surface="console"] .brand-badge svg {
-  width: 23px;
-  height: 23px;
+body[data-surface="console"] .brand-badge .brand-icon {
+  width: 100%;
+  height: 100%;
   display: block;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 body[data-surface="console"] .console-heading {

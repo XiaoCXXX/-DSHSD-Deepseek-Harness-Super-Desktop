@@ -35,7 +35,7 @@ const { ServerManager, probePort } = require('./lib/server-manager')
 const { mintSessionCookie, dshHome } = require('./lib/auth-cookie')
 const { findNodeBin, findDshBin, findWhaleAssets } = require('./lib/dsh-locator')
 const { resolveRuntime, resolvePackageDir, bundledPluginDir, profileDir } = require('./lib/runtime')
-const { ensureProfile, disablePlugins } = require('./lib/provision')
+const { ensureProfile, disablePlugins, removePathSafely } = require('./lib/provision')
 const { surfaceForState } = require('./lib/surface')
 const { normalizeThemeId, themeList, getTheme } = require('./lib/themes')
 const { t, messagesFor, normalizeLanguage, languageEntry, LANGUAGES } = require('./lib/i18n')
@@ -433,13 +433,14 @@ function removeLegacyPlugins(dir) {
     }
 
     // 2) 删掉插件目录（只在确实存在时动手）
+    //    用 removePathSafely：profile 里可能是指向仓库源码的 junction，
+    //    直接 rmSync 会穿进去把源码删光。
     const target = path.join(dir, 'node_modules', name)
     if (fs.existsSync(target)) {
-      try {
-        fs.rmSync(target, { recursive: true, force: true })
+      if (removePathSafely(target, dir)) {
         touched = true
-      } catch (error) {
-        failed.push(`${name}(目录: ${error?.message || error})`)
+      } else {
+        failed.push(`${name}(目录被占用或指向外部)`)
         continue
       }
     }

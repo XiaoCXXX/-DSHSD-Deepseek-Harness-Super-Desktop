@@ -108,7 +108,7 @@ function buildInfoSource(values) {
   ].join('\n')
 }
 
-function compile(label, outFile, define, flowSource, buildInfo, iconPath) {
+function compile(label, outFile, define, flowSource, buildInfo, iconPath, resourcePath) {
   fs.mkdirSync(BUILD_DIR, { recursive: true })
   const infoFile = path.join(BUILD_DIR, label + '.BuildInfo.g.cs')
   fs.writeFileSync(infoFile, buildInfo, 'utf8')
@@ -126,6 +126,8 @@ function compile(label, outFile, define, flowSource, buildInfo, iconPath) {
     '/define:' + define,
   ]
   if (iconPath && fs.existsSync(iconPath)) args.push('/win32icon:' + iconPath)
+  // 徽标用的 PNG 嵌进 exe：安装向导左上角画的就是软件图标本身（与 exe 图标同源）
+  if (resourcePath && fs.existsSync(resourcePath)) args.push('/resource:' + resourcePath + ',DSHSD.BrandIcon.png')
   for (const ref of REFS) args.push('/reference:' + path.join(FRAMEWORK, ref))
   for (const source of SHARED_SOURCES) args.push(path.join(SRC_DIR, source))
   args.push(path.join(SRC_DIR, flowSource))
@@ -307,10 +309,21 @@ async function main() {
 
   log('版本 ' + version + '，内置 dsh ' + dshVersion)
 
+  // 0) 徽标 PNG：从 assets/icon.ico 里抽一档（与软件图标逐字节同源），嵌进两个 exe
+  const brandPng = path.join(staging, 'brand-icon.png')
+  try {
+    const { pickEntry } = require('../tools/extract-icon-png')
+    const entry = pickEntry(128)
+    fs.writeFileSync(brandPng, entry.buffer)
+    log('徽标：' + entry.width + 'x' + entry.height + ' PNG（取自 assets/icon.ico）')
+  } catch (error) {
+    log('警告：抽不出徽标 PNG（' + (error && error.message) + '），安装向导会退回矢量鲸鱼')
+  }
+
   // 1) 卸载程序：只依赖共享代码，先编出来再打进载荷
   const uninstallerExe = path.join(staging, 'uninstall.exe')
   compile('uninstaller', uninstallerExe, 'UNINSTALLER', 'Uninstall.cs',
-    buildInfoSource({ version, dsh: dshVersion, bytes: 0, files: 0, date }), options.icon)
+    buildInfoSource({ version, dsh: dshVersion, bytes: 0, files: 0, date }), options.icon, brandPng)
 
   // 2) 载荷：应用目录 + 卸载程序
   const entries = collectFiles(options.app, [{ path: 'uninstall.exe', absolute: uninstallerExe }])
@@ -325,7 +338,7 @@ async function main() {
   // 3) 安装程序壳：带真实统计数字（体积提示、页脚）
   const stubExe = path.join(staging, 'setup-stub.exe')
   compile('setup', stubExe, 'SETUP', 'Setup.cs',
-    buildInfoSource({ version, dsh: dshVersion, bytes: payload.totalRaw, files: entries.length, date }), options.icon)
+    buildInfoSource({ version, dsh: dshVersion, bytes: payload.totalRaw, files: entries.length, date }), options.icon, brandPng)
 
   // 4) 拼接：壳 + 载荷 + 尾部索引（尾部是唯一的“魔术数 <-> 偏移”，其余全部相对）
   const finalExe = path.join(options.out, 'DSHSD-Setup-' + version + '.exe')
