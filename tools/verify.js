@@ -225,10 +225,10 @@ async function phaseConsole() {
         bodyBg: getComputedStyle(document.body).backgroundColor,
       }
     })()`)
-    note(layout.panelDisplay === 'grid', '六个面板改成网格铺开（不是 380px 弹层）', layout.panelDisplay)
+    note(layout.panelDisplay === 'grid', '五个面板改成网格铺开（不是 380px 弹层）', layout.panelDisplay)
     note(layout.panelHidden === false, '面板在控制台里不再折叠')
-    note(JSON.stringify(layout.sections) === JSON.stringify(['service', 'projects', 'plugins', 'superagent', 'logs', 'settings']), '六个面板齐全', layout.sections.join(' / '))
-    note(layout.allOpen === true, '六个面板全部展开')
+    note(JSON.stringify(layout.sections) === JSON.stringify(['service', 'projects', 'plugins', 'logs', 'settings']), '五个面板齐全', layout.sections.join(' / '))
+    note(layout.allOpen === true, '五个面板全部展开')
     note(layout.toggleDisplay === 'none', '控制台里隐藏「展开/收起」按钮', layout.toggleDisplay)
     note(layout.titleDisplay !== 'none', '控制台标题可见')
     note(!/rgba\(0, 0, 0, 0\)|transparent/.test(layout.bodyBg), '控制台底色不透明（不会透出占位页）', layout.bodyBg)
@@ -283,7 +283,7 @@ async function phaseConsole() {
     })()`)
     note(bar.surface === 'bar', '可切回悬浮条形态', bar.surface)
     note(bar.panelHidden === true, '悬浮条默认收起', `${bar.w}×${bar.h}`)
-    note(JSON.stringify(bar.sections) === JSON.stringify(['service', 'projects', 'plugins', 'superagent', 'logs', 'settings']), '悬浮条结构完整', bar.sections.join(' / '))
+    note(JSON.stringify(bar.sections) === JSON.stringify(['service', 'projects', 'plugins', 'logs', 'settings']), '悬浮条结构完整', bar.sections.join(' / '))
 
     // 悬浮条按钮：手动重载界面（用户要求），以及「同一个悬浮窗按钮开/关悬浮窗」。
     const barActions = await evaluate(send, `(() => {

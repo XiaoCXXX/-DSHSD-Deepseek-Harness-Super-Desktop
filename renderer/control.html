@@ -227,40 +227,12 @@
             <input id="pluginSpec" data-i18n-placeholder="plugins.specPlaceholder" placeholder="包名或 github:owner/repo" />
             <button class="btn tiny primary" id="btnPluginInstallSpec" data-i18n="plugins.install">安装</button>
           </div>
+          <div class="row" id="pluginRestartRow" hidden>
+            <button class="btn tiny primary" id="btnPluginRestart" data-i18n="plugins.restart">重启服务以生效</button>
+          </div>
           <p class="hint" data-i18n="plugins.hint">依赖 pnpm 与 GitHub 访问；安装或更新后需重启服务才会生效。</p>
         </div>
       </section>
-
-      <section class="acc" data-key="superagent">
-        <button class="acc-head" data-acc="superagent">
-          <svg class="acc-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M8 2.2 9.7 5l3.3.5-2.4 2.3.6 3.3L8 9.6 4.8 11.1l.6-3.3L3 5.5 6.3 5 8 2.2Z"/>
-            <path d="M3.4 13.2h9.2"/>
-          </svg>
-          <span data-i18n="section.superagent">Superagent</span>
-          <span class="chev" aria-hidden="true">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4.2 6.2 8 10l3.8-3.8"/>
-            </svg>
-          </span>
-        </button>
-        <div class="acc-body">
-          <div class="sa-box" id="saBox" data-state="stopped">
-            <div class="row">
-              <span class="status-pill" id="saPill" data-state="stopped">
-                <span class="dot" id="saDot" aria-hidden="true"></span>
-                <span class="bar-state" id="saStateLabel">--</span>
-              </span>
-            </div>
-            <p class="meta" id="saMeta">—</p>
-            <div class="row">
-              <button class="btn tiny primary" id="btnSaOpen" data-i18n="superagent.enterDsh">进入 DSH 界面</button>
-            </div>
-            <p class="hint" id="saHint" data-i18n="superagent.hint">作为 DSH 的一个模式运行：没有独立进程与端口，面板在 DSH 侧栏的 Superagent 条目里。</p>
-          </div>
-        </div>
-      </section>
-
       <section class="acc" data-key="logs">
         <button class="acc-head" data-acc="logs">
           <svg class="acc-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

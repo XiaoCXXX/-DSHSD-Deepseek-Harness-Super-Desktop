@@ -409,6 +409,8 @@ async function runPlugin(payload) {
   }
   if (result && result.ok) {
     setPluginStatus(t('plugins.done'), 'ok')
+    // 装完不重启等于没装：直接把重启按钮亮出来，省掉用户去服务卡里找
+    if ($('pluginRestartRow')) $('pluginRestartRow').hidden = false
   } else {
     const raw = result && (result.detail || result.error || (result.code !== undefined ? `code=${result.code}` : ''))
     setPluginStatus(t('plugins.failed', { detail: raw ? String(raw).slice(0, 300) : '?' }), 'error')
@@ -431,7 +433,7 @@ function renderPlugins() {
         <div class="sub">${escapeHtml(t('plugins.notInstalled'))}</div>
       </div>
       <div class="row-actions"><button class="btn tiny primary" data-act="install">${escapeHtml(t('plugins.install'))}</button></div>`
-    row.querySelector('[data-act="install"]').addEventListener('click', () => runPlugin({ mode: 'install' }))
+    row.querySelector('[data-act="install"]').addEventListener('click', () => runPlugin({ mode: 'install', name: PET_NAME, bundled: true }))
     host.appendChild(row)
   }
 
@@ -440,18 +442,31 @@ function renderPlugins() {
     row.className = 'plugin'
     const versionText = plugin.version ? `v${escapeHtml(plugin.version)}` : escapeHtml(t('plugins.versionUnknown'))
     const layerText = plugin.bundle ? ` · ${escapeHtml(t('plugins.uiLayer'))}` : ''
+    // present=false：清单里还写着它，但目录已经不在了（被手删 / 盘符变了）。
+    // 这种行必须说清楚，并且只给「重新安装」，否则用户点更新只会拿到一句 pnpm 报错。
+    const missing = plugin.present === false
+    const subText = missing ? escapeHtml(t('plugins.missingDir')) : `${versionText}${layerText}`
+    const actions = missing
+      ? `<button class="btn tiny primary" data-act="install">${escapeHtml(t('plugins.install'))}</button>`
+      : `<button class="btn tiny" data-act="update">${escapeHtml(t('plugins.update'))}</button>
+         <button class="btn tiny danger" data-act="remove">${escapeHtml(t('plugins.uninstall'))}</button>`
     row.innerHTML = `
       <div class="info">
         <div class="name">${escapeHtml(plugin.name)}</div>
-        <div class="sub">${versionText}${layerText}</div>
+        <div class="sub">${subText}</div>
       </div>
-      ${plugin.bundle ? '<span class="tag">bundle</span>' : ''}
-      <div class="row-actions">
-        <button class="btn tiny" data-act="update">${escapeHtml(t('plugins.update'))}</button>
-        <button class="btn tiny danger" data-act="remove">${escapeHtml(t('plugins.uninstall'))}</button>
-      </div>`
-    row.querySelector('[data-act="update"]').addEventListener('click', () => runPlugin({ mode: 'update', name: plugin.name }))
-    row.querySelector('[data-act="remove"]').addEventListener('click', () => runPlugin({ mode: 'remove', name: plugin.name }))
+      ${plugin.bundle && !missing ? '<span class="tag">bundle</span>' : ''}
+      <div class="row-actions">${actions}</div>`
+    if (missing) {
+      row.querySelector('[data-act="install"]').addEventListener('click', () => runPlugin({
+        mode: 'install',
+        name: plugin.name,
+        bundled: Boolean(plugin.bundled),
+      }))
+    } else {
+      row.querySelector('[data-act="update"]').addEventListener('click', () => runPlugin({ mode: 'update', name: plugin.name }))
+      row.querySelector('[data-act="remove"]').addEventListener('click', () => runPlugin({ mode: 'remove', name: plugin.name }))
+    }
     host.appendChild(row)
   }
   afterLayoutChange()
@@ -617,51 +632,8 @@ function renderAll({ animateTheme = false } = {}) {
   renderServer()
   renderProjects()
   renderPlugins()
-  renderSuperagent()
   renderSettings()
   afterLayoutChange()
-}
-
-// ---------------------------------------------------------------- Superagent
-
-/**
- * Superagent 作为 DSH 的一个**模式**存在：它跑在主服务那个 DSH 进程里，面板是 DSH 界面
- * 侧栏的 Superagent 条目。控制台这里只反映「装没装、装在哪」，不再管理任何进程。
- */
-function renderSuperagent() {
-  const box = $('saBox')
-  if (!box) return
-  const sa = (current && current.superagent) || null
-  const installed = Boolean(sa && sa.installed)
-  const active = Boolean(sa && sa.active)
-  // 状态字符串仍走既有契约：装了且在跑 = running，装了没跑 = stopped
-  const state = active ? 'running' : 'stopped'
-  box.dataset.state = state
-
-  const stateText = installed ? t('superagent.modeOn') : t('superagent.modeOff')
-  const pill = $('saPill')
-  if (pill) {
-    pill.dataset.state = state
-    pill.title = stateText
-  }
-  const dot = $('saDot')
-  if (dot) dot.className = active ? 'dot running' : 'dot'
-  const label = $('saStateLabel')
-  if (label) label.textContent = stateText
-
-  const meta = $('saMeta')
-  if (meta) {
-    if (!installed) meta.textContent = t('superagent.notInstalled')
-    else meta.textContent = t('superagent.modeMeta', { profile: sa.profile, dir: sa.stateDir || '—' })
-  }
-
-  if ($('btnSaOpen')) $('btnSaOpen').disabled = !active
-
-  const hint = $('saHint')
-  if (hint) {
-    hint.textContent = installed ? t('superagent.hint') : t('superagent.deployHint')
-    hint.classList.toggle('error', !installed)
-  }
 }
 
 // ---------------------------------------------------------------- 日志
@@ -873,8 +845,6 @@ function bind() {
   $('optAdoptExternal').addEventListener('change', (e) => api.patchConfig({ adoptExternal: e.target.checked }))
   $('optStopOnQuit').addEventListener('change', (e) => api.patchConfig({ stopServerOnQuit: e.target.checked }))
 
-  // —— Superagent：它跑在 DSH 进程里，这里只有一个「进入 DSH 界面」的入口
-  $('btnSaOpen').addEventListener('click', () => api.setSurface('bar'))
 
   $('optTheme').addEventListener('change', (e) => {
     // 先本地切（带动画），再由主进程同步给 DSH 侧的注入脚本
@@ -899,6 +869,13 @@ function bind() {
       event.preventDefault()
       $('btnPluginInstallSpec').click()
     }
+  })
+
+  // 装/卸完成后直接重启服务，省掉去服务卡里找按钮
+  $('btnPluginRestart').addEventListener('click', async () => {
+    if ($('pluginRestartRow')) $('pluginRestartRow').hidden = true
+    setPluginStatus(t('plugins.restarted'), 'busy')
+    await api.restart()
   })
 
   $('btnLogClear').addEventListener('click', async () => {

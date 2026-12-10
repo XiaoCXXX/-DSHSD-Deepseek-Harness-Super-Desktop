@@ -36,8 +36,6 @@ contextBridge.exposeInMainWorld('dshClient', {
 
   refreshBalance: () => ipcRenderer.invoke('balance:refresh'),
 
-  /** Superagent：作为 DSH 模式的只读探测（装没装、状态目录在哪）。 */
-  superagentMode: () => ipcRenderer.invoke('superagent:mode'),
 
   /** 便携悬浮窗：快速提问。返回 { requestId }，回答通过 onQuickEvent 流式回来。 */
   quickAsk: (payload) => ipcRenderer.invoke('quick:ask', payload),

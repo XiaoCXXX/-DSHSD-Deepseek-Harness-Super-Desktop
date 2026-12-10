@@ -32,11 +32,10 @@ const {
 const { Config } = require('./lib/config')
 const { Logger } = require('./lib/logger')
 const { ServerManager, probePort } = require('./lib/server-manager')
-const { modeSnapshot: superagentModeSnapshot } = require('./lib/superagent')
 const { mintSessionCookie, dshHome } = require('./lib/auth-cookie')
 const { findNodeBin, findDshBin, findWhaleAssets } = require('./lib/dsh-locator')
 const { resolveRuntime, resolvePackageDir, bundledPluginDir, profileDir } = require('./lib/runtime')
-const { ensureProfile } = require('./lib/provision')
+const { ensureProfile, disablePlugins } = require('./lib/provision')
 const { surfaceForState } = require('./lib/surface')
 const { normalizeThemeId, themeList, getTheme } = require('./lib/themes')
 const { t, messagesFor, normalizeLanguage, languageEntry, LANGUAGES } = require('./lib/i18n')
@@ -356,6 +355,15 @@ function readJson(file) {
 const BUILTIN_BUNDLES = new Set(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
 
 /**
+ * 客户端启动的服务用的是 DSH 的哪个 profile。
+ *
+ * `dsh web` 就是 `dsh --profile web`，所以插件命令必须对着同一个 profile 操作；
+ * 早先这里在插件命令里写死了 'web'，两处一旦不同步（例如以后换成别的模板），
+ * 插件面板就会改到一个服务根本不读的 profile 上。
+ */
+const PROFILE_NAME = 'web'
+
+/**
  * 列出已启用的插件：以 profile 清单的 dsh.profile.bundles 为准
  * （这才是真正生效的层），并附带 dependencies 里记录到的来源。
  */
@@ -378,6 +386,8 @@ function listPlugins() {
       spec: manifest.dependencies?.[name] || '随包分发',
       version: pkg?.version || null,
       bundle: Boolean(pkg?.dsh?.bundle?.patch),
+      // 随包分发的插件：界面上的「安装」要按 link: 装回随包源码，而不是去 registry 找
+      bundled: BUNDLED_PLUGINS.includes(name),
       // 客户端界面用它把「宠物」这一项标出来（换过名的历史字段，前端仍在读）
       whale: name === PET_NAME,
       present: Boolean(packageDir),
@@ -503,12 +513,23 @@ function prepareEnvironment() {
     logger.error(tr('log.legacyPluginRemoveFailed', { detail: failure }))
   }
 
-  const plugins = BUNDLED_PLUGINS.map((name) => ({ name, sourceDir: bundledPluginDir(name) }))
+  // 用户显式卸掉的随包插件不参与「确保存在」，并在确保之后真正摘掉，
+  // 否则插件面板里的卸载会在下次启动被撤销。
+  const disabled = config.all().disabledPlugins || []
+  const plugins = BUNDLED_PLUGINS
+    .filter((name) => !disabled.includes(name))
+    .map((name) => ({ name, sourceDir: bundledPluginDir(name) }))
   const result = ensureProfile({
     dir,
     plugins,
     log: (key, params) => logger.info(tr(key, params)),
   })
+  if (disabled.length > 0) {
+    const applied = disablePlugins(dir, disabled)
+    if (applied.changed) {
+      logger.info(tr('log.pluginDisabled', { names: applied.removed.join(', ') || disabled.join(', ') }))
+    }
+  }
   for (const { name, sourceDir } of plugins) {
     if (!sourceDir) {
       logger.error(tr('log.pluginSourceMissing', { name }))
@@ -579,11 +600,6 @@ function fullState() {
   return {
     server: serverSnapshot,
     startup: startupSnapshot(),
-    // Superagent：作为模式装进当前 DSH profile，和主服务共用一个进程
-superagent: superagentModeSnapshot({
-      profile: config.all().profile || 'web',
-      serverRunning: serverSnapshot.state === 'running' || serverSnapshot.state === 'external',
-    }),
     // 界面形态：默认启动先进入控制台页面；开启自动模式时跟随服务状态
     surface: currentSurface(serverSnapshot.state),
     // 悬浮栏当前在窗口里的左上角坐标。
@@ -1580,7 +1596,7 @@ function lastFailureLine(lines) {
   return last.slice(0, 300)
 }
 
-function runPluginCommand({ mode, name, spec }) {
+function runPluginCommand({ mode, name, spec, bundled: installBundled }) {
   return new Promise((resolve) => {
     const runtime = resolveRuntime()
     if (!runtime.dshBin || !runtime.nodeBin) {
@@ -1588,22 +1604,53 @@ function runPluginCommand({ mode, name, spec }) {
       logger.error(error)
       return resolve({ ok: false, error })
     }
+    // 装/卸插件走的是 `dsh plugin` → pnpm。缺 pnpm 时先给一句人话，
+    // 而不是把 pnpm 的原始报错丢给用户。
+    if (!hasPnpm()) {
+      const error = tr('plugins.needPnpm')
+      logger.error(error)
+      return resolve({ ok: false, error, code: 'need-pnpm' })
+    }
+
+    const dir = profileDir(dshHome())
+    const manifest = readJson(path.join(dir, 'package.json')) || {}
+    const dependencies = manifest.dependencies || {}
+    const bundled = BUNDLED_PLUGINS.includes(name)
+
     // 死链先清掉：否则 pnpm 装完之后 dsh 的收尾步骤会抛错，整条命令报失败
-    const prunedLinks = pruneDeadLinkDependencies(profileDir(dshHome()))
+    const prunedLinks = pruneDeadLinkDependencies(dir)
     if (prunedLinks.length > 0) {
       logger.error(tr('log.pluginPrunedLinks', { names: prunedLinks.join(', ') }))
     }
 
-    // 没给 spec 时是「把随包的宠物插件装上」：它没有发布到 npm，按包名去 registry
-    // 找必然 404，所以直接用随包源码目录作为 link: 目标。
-    const petSource = bundledPluginDir(PET_NAME)
-    const argsByMode = {
-      install: ['plugin', '--profile', 'web', 'add', spec || (petSource ? `link:${petSource}` : PET_SPEC)],
-      update: ['plugin', '--profile', 'web', 'update', name || PET_NAME],
-      remove: ['plugin', '--profile', 'web', 'remove', name || PET_NAME],
+    // 逐模式校验：错误要在这里拦下，别让它变成 pnpm 的一行天书
+    let args
+    if (mode === 'install') {
+      let target = String(spec || '').trim()
+      // 「装回随包插件」：它没有发布到 npm，按包名去 registry 找必然 404，
+      // 所以直接用随包源码目录作为 link: 目标。
+      if (installBundled) {
+        const source = bundledPluginDir(name)
+        if (!source) return resolve({ ok: false, error: tr('log.pluginSourceMissing', { name }) })
+        target = `link:${source}`
+      }
+      if (!target) return resolve({ ok: false, error: tr('plugins.needSpec'), code: 'need-spec' })
+      args = ['plugin', '--profile', PROFILE_NAME, 'add', target]
+    } else if (mode === 'update') {
+      if (!name) return resolve({ ok: false, error: tr('plugins.needName'), code: 'need-name' })
+      // 随包分发的插件写成 link: 指向安装目录，pnpm update 对链接依赖无从下手；
+      // 它们的「更新」其实是升级客户端，这里直接说清楚。
+      const declared = String(dependencies[name] || '')
+      if (/^(?:link|file):/i.test(declared)) {
+        return resolve({ ok: false, error: tr('plugins.bundledUpdate'), code: 'bundled', bundled: true })
+      }
+      args = ['plugin', '--profile', PROFILE_NAME, 'update', name]
+    } else if (mode === 'remove') {
+      if (!name) return resolve({ ok: false, error: tr('plugins.needName'), code: 'need-name' })
+      args = ['plugin', '--profile', PROFILE_NAME, 'remove', name]
+    } else {
+      return resolve({ ok: false, error: `未知操作：${mode}` })
     }
-    const args = argsByMode[mode]
-    if (!args) return resolve({ ok: false, error: `未知操作：${mode}` })
 
     const fullArgs = [...runtime.nodeArgs, runtime.dshBin, ...args]
     logger.info(tr('log.exec', { command: `${runtime.nodeBin} ${fullArgs.join(' ')}` }))
@@ -1643,11 +1690,34 @@ function runPluginCommand({ mode, name, spec }) {
     })
     child.on('exit', (code) => {
       logger.info(tr('log.pluginFinished', { code }))
-      if (code !== 0 && !hasPnpm()) {
-        logger.error(tr('log.pnpmMissing'))
+      const ok = code === 0
+      if (ok) {
+        // 记住用户的卸载/重装意图：随包插件每次启动都会被「确保存在」，
+        // 没有这份名单，卸载在下次启动就会被撤销。
+        try {
+          const disabled = new Set(config.all().disabledPlugins || [])
+          // 只有随包分发的插件需要这份名单：它们每次启动都会被「确保存在」。
+          // 普通 npm 插件卸载后 pnpm 已经把它从清单里删了，不需要额外记。
+          if (mode === 'remove' && bundled) disabled.add(name)
+          if (mode === 'install') {
+            const target = String(spec || '').trim().replace(/^.*[\\/]/, '')
+            for (const known of [name, spec, target]) if (known) disabled.delete(known)
+          }
+          config.patch({ disabledPlugins: [...disabled] })
+        } catch (error) {
+          logger.error(tr('log.pluginStateSaveFailed', { message: error?.message || error }))
+        }
+        // 卸载随包插件时，pnpm 已经把它从清单里摘掉了；这里再兜一次目录与 patch，
+        // 免得残留一个「目录还在、bundles 里没有」的半状态。
+        if (bundled) {
+          try {
+            disablePlugins(dir, config.all().disabledPlugins || [])
+          } catch {
+            // 目录被占用就等下次启动
+          }
+        }
       }
       pushState()
-      const ok = code === 0
       resolve({ ok, code, detail: ok ? undefined : lastFailureLine(tail) })
     })
   })
@@ -1761,14 +1831,6 @@ function registerIpc() {
 
   ipcMain.handle('plugins:list', () => listPlugins())
   ipcMain.handle('plugin:run', (_event, payload) => runPluginCommand(payload || {}))
-
-  // ---------------------------------------------------------- Superagent
-
-  // 只读：这个模式是否装进了当前 profile（客户端不管理它的进程）
-  ipcMain.handle('superagent:mode', () => superagentModeSnapshot({
-    profile: config.all().profile || 'web',
-    serverRunning: server ? ['running', 'external'].includes(server.snapshot().state) : false,
-  }))
 
   ipcMain.handle('balance:refresh', async () => {
     const project = config.activeProject()
@@ -1986,8 +2048,6 @@ app.whenReady().then(async () => {
     resetStartupTracking()
   }
 
-  // Superagent 现在跑在同一个 DSH 进程里（作为 profile 的一个模式），
-  // 不需要客户端再并行拉起任何东西；状态由 fullState 的只读探测提供。
   pushState()
 })
 

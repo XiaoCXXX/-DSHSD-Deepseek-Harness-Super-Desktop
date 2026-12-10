@@ -108,56 +108,17 @@ prompts for it on first launch; no configuration file has to be located or edite
 └─────────────────────────────────────┘
 ```
 
-Selecting `⋯` expands the bar into six collapsible sections:
+Selecting `⋯` expands the bar into five collapsible sections:
 
 | Section | Contents |
 |---|---|
 | **Service** | Port, process ID, uptime and working directory; start, stop, restart, open in browser |
 | **Projects** | Project list (working directory and port); create, edit, delete, switch |
-| **Plugins** | Installed plugins with version and UI-layer status; update, uninstall, or install by package name |
-| **Superagent** | The separate dsh-superagent profile: state, start / stop / restart, panel port, start with the client, open the panel in a browser or in this window |
+| **Plugins** | Installed plugins with version and UI-layer status; install by package name and uninstall one by one. A removed bundled plugin stays removed across restarts (reinstall it with Install); bundled plugins have no separate update — upgrade the client |
 | **Logs** | Server, client and plugin output; filter, clear, open the log file |
 | **Settings** | Launch at login, automatic service start, theme, language, automatic view switching, environment probe, hide window, exit client |
 
 Double-clicking an empty area of the bar toggles it as well; `Esc` collapses it.
-
-#### The Superagent section
-
-[dsh-superagent](https://github.com/deepseek-ai/dsh-superagent-prototype) runs as a **mode inside
-DSH**: the orchestrator shares the main service's process, so there is no separate process and no
-separate port, and its panel is the **Superagent** entry in the DSH sidebar. It therefore coexists
-with your normal conversations without launching a second build.
-
-- the console section only reports it: whether it is installed in the current profile, the profile
-  name, and where its state directory lives;
-- "Open the DSH UI" returns to the DSH view, where the Superagent entry is the workbench (Sources,
-  Policy and Execution are configured there);
-- when the current profile does not ship it, the section says so and gives the next step instead of
-  pretending to run;
-- it is an in-process plugin: changing its settings may need a DSH service restart (the restart
-  button in the console's Service section).
-
-Deploying it (once; needs Node.js, pnpm and git, plus `gh`, `python3` and `tmux` to execute Tickets):
-
-```powershell
-git clone https://github.com/deepseek-ai/dsh-superagent-prototype.git D:\src\dsh-superagent
-cd D:\src\dsh-superagent
-pnpm install --node-linker=hoisted   # DSH's loader rewrites module paths; a flat layout is safest
-pnpm build
-
-$prof = "$env:USERPROFILE\.dsh\profiles\web"
-New-Item -ItemType Junction -Path "$prof\node_modules\dsh-superagent" -Target D:\src\dsh-superagent
-# 1) add dsh-superagent to dsh.profile.bundles in package.json
-# 2) append to cordis.patch.yml:
-#      - id: dsh-superagent
-#        config:
-#          stateDir: C:\Users\<you>\.dsh\state\superagent
-```
-
-> Windows notes: upstream only accepts POSIX absolute paths, so the `stateDir` check has to allow a
-> drive letter (`/^(\/|[A-Za-z]:[\\/])/`, see `src/deployment.ts`). Its database lock is the
-> `state\superagent.lock` directory; if a hard kill leaves it behind, startup reports
-> `Lock file is already being held` — delete that directory.
 
 View switches, section expansion and button presses are animated, and color transitions between themes
 are interpolated. All animation is disabled automatically when the operating system requests reduced

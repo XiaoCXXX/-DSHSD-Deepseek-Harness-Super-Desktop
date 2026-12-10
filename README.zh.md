@@ -95,50 +95,17 @@ DSH 桌面客户端是 **DeepSeek Harness（DSH）** 的 Windows 桌面宿主程
 └────────────────────────────────────┘
 ```
 
-选择 `⋯` 可将悬浮条展开为六个可折叠选项栏：
+选择 `⋯` 可将悬浮条展开为五个可折叠选项栏：
 
 | 选项栏 | 内容 |
 |---|---|
 | **服务** | 端口、进程 ID、已运行时长与工作目录；启动、停止、重启、在浏览器中打开 |
 | **项目** | 项目列表（工作目录与端口）；新建、编辑、删除、切换 |
-| **插件** | 已安装插件及其版本与是否界面层；逐个更新、卸载，亦可按包名安装 |
-| **Superagent** | 独立 profile 的 dsh-superagent：状态、启动 / 停止 / 重启、面板端口、是否随客户端启动、在浏览器或本窗口打开面板 |
+| **插件** | 已安装插件及其版本与是否界面层；按包名安装、逐个卸载。随包插件卸载后会被记住（重启也不会自己装回），装回去点「安装」即可；随包插件没有独立更新，升级客户端即可 |
 | **日志** | 服务端、客户端、插件三类输出；可筛选、清空、打开日志文件 |
 | **设置** | 开机自启、自动拉起服务、界面主题、界面语言、自动切换界面、环境探测、隐藏窗口、退出客户端 |
 
 双击悬浮条空白区域同样可以开合；展开后按 `Esc` 收起。
-
-#### Superagent 栏
-
-[dsh-superagent](https://github.com/deepseek-ai/dsh-superagent-prototype) 作为 **DSH 的一个模式**
-装进当前 profile：orchestrator 与主服务跑在**同一个 DSH 进程**里，没有独立进程、没有独立端口，
-面板就是 DSH 界面侧栏的 **Superagent** 条目。因此它天然与日常会话共存，不需要「另外再启动一个版本」。
-
-- 控制台这一栏只做只读探测：装没装、profile 名、状态目录在哪；
-- 「进入 DSH 界面」回到 DSH 视图，侧栏的 Superagent 条目就是工作台（Sources / Policy / Execution 都在那里配）；
-- 没装进当前 profile 时，卡片直接说明并给出下一步，不会假装在运行；
-- 它是进程内的插件：改它的设置可能需要重启 DSH 服务（客户端「服务」栏的重启按钮）。
-
-部署（一次性；执行 Ticket 另需 `gh`、`python3`、`tmux`）：
-
-```powershell
-git clone https://github.com/deepseek-ai/dsh-superagent-prototype.git D:\src\dsh-superagent
-cd D:\src\dsh-superagent
-pnpm install --node-linker=hoisted   # DSH 的 loader 会重写模块路径，扁平布局最稳
-pnpm build
-
-$prof = "$env:USERPROFILE\.dsh\profiles\web"
-New-Item -ItemType Junction -Path "$prof\node_modules\dsh-superagent" -Target D:\src\dsh-superagent
-# 1) package.json 的 dsh.profile.bundles 里加一行 dsh-superagent
-# 2) cordis.patch.yml 末尾加：
-#      - id: dsh-superagent
-#        config:
-#          stateDir: C:\Users\<你>\.dsh\state\superagent
-```
-
-> Windows 注意：上游只接受 POSIX 绝对路径，`stateDir` 的校验需要放行盘符形式
-> （`/^(\/|[A-Za-z]:[\\/])/`，见 `src/deployment.ts`）；另外它的数据库锁是 `state\superagent.lock`
-> 目录，进程被强杀后若启动报 `Lock file is already being held`，删掉该目录即可。
 
 界面切换、选项栏开合与按键按下均带有过渡动画，切换主题时颜色为平滑插值。当操作系统请求「减少动
 态效果」时，全部动画会自动关闭。
