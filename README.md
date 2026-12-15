@@ -51,7 +51,7 @@ of the uninstall entry.
 ### 1.2 Installation procedure
 
 1. Download `DSHSD-Setup-<version>.exe` from [Releases](../../releases). The current version is
-   `1.5.0-dsh0.2.2-rc.5`.
+   `1.8.0-dsh0.3.0-rc.2`.
 2. Run it. The default target is under the current user's profile, so Windows shows **no UAC
    prompt**; choosing a protected directory such as `Program Files` makes the setup re-launch
    itself elevated, and only then is approval required.
@@ -364,7 +364,7 @@ Vendor staging is performed by `tools/stage-vendor.js`:
 - `vendor/plugins/dsh-plugin-subscriptions/` — downloaded from npm at build time, with its peer
   ranges widened to the staged runtime version.
 
-Two environment variables override the defaults: `DSH_VERSION` (default `0.2.2-rc.5`) and
+Two environment variables override the defaults: `DSH_VERSION` (default `0.3.0-rc.2`) and
 `SUBSCRIPTIONS_VERSION` (default `0.9.9`).
 
 #### Code signing
@@ -497,7 +497,7 @@ third-party components, all under MIT:
 | [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) (`@deepseek-ai/dsh` and its dependencies) | MIT | npm, fetched at build time by `tools/stage-vendor.js` |
 | [Whale balance widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget) | MIT © 2026 MeteorNOX | upstream project; developed further here as the bundled `dsh-desktop-pet` plugin, source embedded under `plugins/` |
 | [Thinking-strength slider](https://github.com/Motuo24/dsh-thinking-slider) | MIT © 2026 Motuo24 | upstream project, merged into the bundled `dsh-enhanced-model-support` seat; its `LICENSE` ships as `LICENSE-thinking-slider` |
-| [Subscription providers](https://github.com/V1ki/dsh-plugin-subscriptions) | MIT © 2026 V1ki | source embedded under `plugins/dsh-plugin-subscriptions`; peer ranges widened for DSH 0.2.1-rc.2 (upstream PR #156) |
+| [Subscription providers](https://github.com/V1ki/dsh-plugin-subscriptions) | MIT © 2026 V1ki | source embedded under `plugins/dsh-plugin-subscriptions`; peer ranges widened for the bundled DSH release (upstream PR #156) |
 | [Electron](https://github.com/electron/electron) | MIT | npm |
 
 Regarding the whale balance widget: the upstream project is licensed under **MIT**, which explicitly

@@ -128,6 +128,9 @@ async function main() {
   else fs.rmSync(SANDBOX, { recursive: true, force: true })
   fs.mkdirSync(USER_DATA, { recursive: true })
   fs.mkdirSync(HOME, { recursive: true })
+  // 自签 cookie 读的是 process.env.DSH_HOME/.credentials.yaml：父进程也必须指向隔离 home，
+  // 否则读到真实 home 的密钥，签出来的 cookie 在隔离实例上无效（0.3.0 起路由强制鉴权会直接 401）。
+  process.env.DSH_HOME = HOME
   fs.writeFileSync(path.join(USER_DATA, 'config.json'), JSON.stringify({
     version: 1,
     projects: [{ id: 'p-quick', name: '快速提问验证', cwd: SANDBOX, port: PORT }],
@@ -173,10 +176,14 @@ async function main() {
     '插件已复制到 profile node_modules')
 
   // 自己签发会话 cookie（和客户端同一条路径）。
-  // 必须**先**拿到 cookie：DSH 对未认证的插件路由返回的是 404 而不是 401，
-  // 不带 cookie 去轮询会把「路由正常」误判成「路由不存在」。
+  // 必须**先**拿到 cookie：0.3.0 起，未认证的插件路由会直接 401。
+  // 全新 DSH_HOME 的 .credentials.yaml 是 DSH 启动后异步生成的，这里轮询等它出现。
   const { mintSessionCookie } = require('../lib/auth-cookie')
-  const minted = mintSessionCookie('127.0.0.1', PORT)
+  let minted
+  for (let i = 0; i < 30 && !minted; i += 1) {
+    minted = mintSessionCookie('127.0.0.1', PORT)
+    if (!minted) await sleep(1000)
+  }
   note(Boolean(minted), '可签发会话 cookie')
   const cookie = minted ? `${minted.name}=${minted.value}` : ''
 

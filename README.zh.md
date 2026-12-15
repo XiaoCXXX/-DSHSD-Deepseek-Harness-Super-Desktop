@@ -43,7 +43,7 @@ DSH 桌面客户端是 **DeepSeek Harness（DSH）** 的 Windows 桌面宿主程
 
 ### 1.2 安装步骤
 
-1. 从 [Releases](../../releases) 下载 `DSHSD-Setup-<版本>.exe`，当前版本为 `1.5.0-dsh0.2.2-rc.5`。
+1. 从 [Releases](../../releases) 下载 `DSHSD-Setup-<版本>.exe`，当前版本为 `1.8.0-dsh0.3.0-rc.2`。
 2. 运行安装程序。默认装到当前用户目录，**不会弹 UAC**；若把安装位置改到 `Program Files`
    之类的受保护目录，安装程序会以管理员身份重新启动自身，此时才需要批准提权。
 3. 安装完成后，可按勾选创建 **DSHSD** 桌面 / 开始菜单快捷方式，并在「应用和功能」中登记卸载项。
@@ -322,7 +322,7 @@ npm run verify:build     # 验证产物：运行打包后的可执行文件并�
 - `vendor/plugins/<名称>/` —— 内置插件，取自本仓库的 `plugins/`；
 - `vendor/plugins/dsh-plugin-subscriptions/` —— 构建时从 npm 取回，并把 peer 范围放宽到当前内核版本。
 
-可用环境变量覆盖默认值：`DSH_VERSION`（默认 `0.2.2-rc.5`）、`SUBSCRIPTIONS_VERSION`（默认 `0.9.9`）。
+可用环境变量覆盖默认值：`DSH_VERSION`（默认 `0.3.0-rc.2`）、`SUBSCRIPTIONS_VERSION`（默认 `0.9.9`）。
 
 #### 代码签名
 
@@ -436,7 +436,7 @@ Node 模式承载 DSH，但它会留在 DSH 进程环境中并被继承。其后
 | [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh)（`@deepseek-ai/dsh` 及其依赖） | MIT | npm，构建时由 `tools/stage-vendor.js` 获取 |
 | [小鲸鱼余额挂件](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget) | MIT © 2026 MeteorNOX | 上游项目；本仓库在其基础上二次开发为随包插件 `dsh-desktop-pet`，源码内嵌于 `plugins/` |
 | [思考强度条](https://github.com/Motuo24/dsh-thinking-slider) | MIT © 2026 Motuo24 | 上游项目，已合并进随包的 `dsh-enhanced-model-support` 座位；其 `LICENSE` 以 `LICENSE-thinking-slider` 一并分发 |
-| [订阅模型提供方](https://github.com/V1ki/dsh-plugin-subscriptions) | MIT © 2026 V1ki | 源码内嵌于 `plugins/dsh-plugin-subscriptions`；peer 范围已放宽以适配 DSH 0.2.1-rc.2（对应上游 PR #156） |
+| [订阅模型提供方](https://github.com/V1ki/dsh-plugin-subscriptions) | MIT © 2026 V1ki | 源码内嵌于 `plugins/dsh-plugin-subscriptions`；peer 范围已放宽以适配当前随包 DSH（对应上游 PR #156） |
 | [Electron](https://github.com/electron/electron) | MIT | npm |
 
 关于小鲸鱼余额挂件：上游采用 **MIT** 协议，明确允许再分发（`publish, distribute, sublicense`），

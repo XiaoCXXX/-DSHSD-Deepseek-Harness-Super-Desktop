@@ -192,11 +192,6 @@ function turnFailure(reason) {
 function apply(ctx) {
   /** sessionId -> watch。同一会话同时只允许一个在等的提问。 */
   const watches = new Map()
-  /**
-   * sessionId -> { turn }：标着「这一轮不要推理」的会话。
-   * turn 为 null 表示还没从 turn/start 认出是哪一轮。
-   */
-  const fastTurns = new Map()
   /** 最近出现过事件的普通会话，作为「当前活跃会话」的优先候选。 */
   let lastActiveSessionId = null
   /** 专用会话 id，建一次就复用。 */
@@ -210,28 +205,42 @@ function apply(ctx) {
   // ---------------------------------------------------------------- 无推理档位
 
   // 悬浮窗的要求是「越快越好」，所以快速提问那一轮一律关掉推理。
-  // DeepSeek 适配器里 reasoningEffort:'off' → thinking:'disabled'（见 dsh-llm-deepseek
-  // 的 resolveThinking），模型直接出答案，不再先想一遍。
   //
-  // 为什么走 agent/request 瀑布，而不是 sessionController.selectModel：
-  //   selectModel 会顺手 agentDefaultModel.saveSelection()，把这次选择存成**部署默认**。
-  //   拿它做「只快这一轮」的临时覆盖，会把用户以后所有新会话的默认档位一起改掉。
-  //   这个瀑布只替换这一轮真正发出去的那份请求配置，会话上的持久选择一个字节都不动。
-  //   瀑布按 agent 作用域过滤，payload 里带着 agent 和 turn，正好用来认自己那一轮。
-  ctx.on('agent/request', async (payload, next) => {
-    const config = await next()
-    const sessionId = payload?.agent?.session?.id
-    if (!sessionId) return config
-    const fast = fastTurns.get(sessionId)
-    if (!fast) return config
-    // 还没认出轮次前先不设限；认出来之后只认那一轮
-    if (fast.turn !== null && payload.turn !== fast.turn) return config
-    if (config.reasoningEffort === 'off') return config
-    // 用 console 而不是 ctx.logger：日志要出现在 DSH 的 stdout 里，
-    // 客户端会把它收成 [server] 行，排查时能直接看到档位有没有被换掉。
-    console.log(`[quick-ask] turn ${payload.turn} step ${payload.step} 关闭推理（原档位 ${config.reasoningEffort ?? '默认'}）`)
-    return { ...config, reasoningEffort: 'off' }
-  })
+  // DSH 0.3.0 起，`agent/request` 瀑布不再允许改 provider/model/reasoningEffort
+  // （改了会直接抛错，表现为这一轮永远不出结果），官方要求「在 step 准备之前
+  // 调 agent.model.select()」。专用会话本来就是快速提问专用的，把「关闭推理」
+  // 记到会话的选择上正合适；而且不走 sessionController.selectModel —— 那条路会
+  // 顺手 agentDefaultModel.saveSelection()，把用户以后所有新会话的默认档位改掉。
+  async function silenceReasoning(sessionId) {
+    try {
+      // sessionController 的 agents 是运行时属性（TS 里 private）：用它把会话
+      // resume 成 live Agent，才能在其 step 准备前调 model.select()。
+      const controller = ctx.sessionController
+      const resolver = controller && controller.agents
+      if (!resolver || typeof resolver.resolveAgent !== 'function') return
+      const found = await resolver.resolveAgent(sessionId)
+      const agent = found && found.agent
+      const model = agent && agent.model
+      if (!model || typeof model.select !== 'function') return
+      const current = typeof model.current === 'function' ? model.current() : undefined
+      if (!current || !current.provider || !current.model) return
+      if (current.reasoningEffort === 'off') return
+      const selection = { provider: current.provider, model: current.model, reasoningEffort: 'off' }
+      // 先让 llm 校验这个档位：模型压根没声明 off 时别硬改，沿用默认档位。
+      if (ctx.llm && typeof ctx.llm.resolveCallConfig === 'function') {
+        try {
+          await ctx.llm.resolveCallConfig(selection)
+        } catch {
+          return
+        }
+      }
+      model.select(selection)
+      console.log(`[quick-ask] 会话 ${sessionId} 关闭推理（${current.provider}/${current.model}）`)
+    } catch (error) {
+      // 拿不到内部句柄就沿用默认档位：答案照出，只是会带推理。
+      console.log(`[quick-ask] 关闭推理失败（沿用默认档位）：${error?.message || error}`)
+    }
+  }
 
   // ---------------------------------------------------------------- 会话观察
 
@@ -460,13 +469,9 @@ function apply(ctx) {
         }
         if (watch.phase !== 'running') return
         // turn/start 是我们唯一能拿到轮次号的地方（user/message 的 data 就是消息本身，
-        // 没有 turn 字段）。认出来之后，无推理档位就只作用于这一轮。
+        // 没有 turn 字段）。认出来之后，只统计这一轮的事件。
         if (event.type === 'turn/start' && data && typeof data.turn === 'number') {
-          if (watch.turn === null) {
-            watch.turn = data.turn
-            const fast = fastTurns.get(sessionId)
-            if (fast) fast.turn = data.turn
-          }
+          if (watch.turn === null) watch.turn = data.turn
           return
         }
         // 认准自己那一轮，别把会话里别的 turn 算进来
@@ -494,8 +499,6 @@ function apply(ctx) {
         watch.phase = 'done'
         clearTimeout(watch.timer)
         watches.delete(sessionId)
-        fastTurns.delete(sessionId)
-
         const answer = watch.answer
         let summary = ''
         if (summaryMode === 'model' && answer) {
@@ -516,7 +519,6 @@ function apply(ctx) {
         watch.phase = 'done'
         clearTimeout(watch.timer)
         watches.delete(sessionId)
-        fastTurns.delete(sessionId)
         emit(res, 'error', { message: error?.message || String(error) })
         res.end()
         settle()
@@ -524,8 +526,6 @@ function apply(ctx) {
     }
 
     watches.set(sessionId, watch)
-    // 这一轮不要推理：先标记，轮次号从 turn/start 认出来后再收窄
-    fastTurns.set(sessionId, { turn: null })
     watch.timer = setTimeout(() => watch.fail(new Error('回答超时')), ANSWER_TIMEOUT_MS)
     // rpcId 回显的字段名不是公开契约。等 5 秒还没配上，就按「下一条 assistant/message」算，
     // 免得因为字段改名而永远挂在这里。
@@ -539,7 +539,6 @@ function apply(ctx) {
         clearTimeout(watch.timer)
         clearTimeout(grace)
         watches.delete(sessionId)
-        fastTurns.delete(sessionId)
         watch.phase = 'done'
         settle()
       }
@@ -554,6 +553,8 @@ function apply(ctx) {
       if (images.length) {
         console.log(`[quick-ask] 附带 ${images.length} 张图（${images.map((p) => p.mediaType).join(', ')}）`)
       }
+      // 关推理必须在 step 准备之前调 agent.model.select()（0.3.0 起 waterfall 不让改）
+      await silenceReasoning(sessionId)
       await ctx.sessionController.prompt({
         requestId,
         sessionId,

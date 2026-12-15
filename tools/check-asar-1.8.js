@@ -1,12 +1,18 @@
 'use strict'
-// 校验 1.7.0 打包产物：Superagent 已彻底移除、插件管理的新行为都在、前几版修复保留。
+// 校验 1.8.0 打包产物（DSH 0.3.0-rc.2 + Electron 45）：
+//   - 随包内核版本正确、运行时补丁都已应用
+//   - 0.3.0 适配点都在（模型座位归属、路由鉴权 cookie、cordis.patch.yml 修复）
+//   - Superagent 已移除、插件管理与前几版修复保留
 const fs = require('node:fs')
+const path = require('node:path')
 const asar = require('@electron/asar')
 
 const root = process.argv[2] || 'D:/Testing Arena/dsh-client/dist-build8/win-unpacked'
-const archive = root + '/resources/app.asar'
+const archive = path.join(root, 'resources/app.asar')
 const read = (name) => asar.extractFile(archive, name).toString('utf8')
-const plugin = (name) => fs.readFileSync(`${root}/resources/plugins/${name}`, 'utf8')
+const plugin = (name) => fs.readFileSync(path.join(root, 'resources/plugins', name), 'utf8')
+const dshFile = (rel) => fs.readFileSync(path.join(root, 'resources/dsh', rel), 'utf8')
+const exists = (rel) => fs.existsSync(path.join(root, 'resources', rel))
 
 const html = read('renderer/control.html')
 const css = read('renderer/control.css')
@@ -16,10 +22,29 @@ const preload = read('preload.js')
 const i18n = read('lib/i18n.js')
 const provision = read('lib/provision.js')
 const config = read('lib/config.js')
-
+const vendorPatch = read('lib/vendor-patch.js')
 const files = asar.listPackage(archive).map((f) => f.replace(/\\/g, '/'))
 
+const pkgVersion = JSON.parse(read('package.json')).version
+const dshVersion = JSON.parse(dshFile('node_modules/@deepseek-ai/dsh/package.json')).version
+
 const checks = [
+  // —— 版本与内核
+  ['客户端版本 1.8.x', pkgVersion.startsWith('1.8.'), pkgVersion],
+  ['随包 DSH 是 0.3.0', dshVersion.startsWith('0.3.0'), dshVersion],
+  ['随包 DSH 包含 upgrade-guide 之外的核心包', exists('dsh/node_modules/@deepseek-ai/dsh-app-boot'), ''],
+  ['模型座位归属补丁已打进内核', dshFile('node_modules/@deepseek-ai/dsh-client-ui-model-selection/lib/client.js').includes('DSH_PATCH_SEAT_OWNERSHIP'), ''],
+  ['会话 dispose 补丁仍在', dshFile('node_modules/@deepseek-ai/dsh-api-session-controller/lib/client.js').includes('DSH_PATCH_SESSION_DISPOSE_COLD'), ''],
+  ['requireBuiltin 加速补丁仍在', dshFile('node_modules/node-addon-native-custom-loader/lib/index.js').includes('DSH_PATCH_REQUIRE_BUILTIN_FASTPATH'), ''],
+
+  // —— 0.3.0 适配
+  ['增强插件声明了三个子 slot 并容忍重复声明', plugin('dsh-enhanced-model-support/lib/client.js').includes("'conversation.input.model.options'") && plugin('dsh-enhanced-model-support/lib/client.js').includes('is already declared'), ''],
+  ['路由鉴权：fetchJson 带自签 cookie', main.includes('mintSessionCookie(parsed.hostname') && main.includes('headers.cookie'), ''],
+  ['cordis.patch.yml 空数组占位已修', provision.includes('repairEmptyArrayPlaceholder') && provision.includes("body === '[]'"), ''],
+  ['vendor 补丁 4 已注册', vendorPatch.includes('patchModelSeatOwnership') && vendorPatch.includes("run('model-seat-ownership'"), ''],
+  ['订阅插件 peer 范围放宽到 0.3.0', plugin('dsh-plugin-subscriptions/package.json').includes('0.3.0-rc.2'), ''],
+  ['Electron 45 打包', fs.existsSync(path.join(root, 'DSH Desktop Client.exe')), ''],
+
   // —— Superagent 已移除
   ['asar 里没有 lib/superagent.js', !files.some((f) => f.endsWith('/lib/superagent.js')), ''],
   ['控制台只剩五个分区', (html.match(/data-key="/g) || []).length === 5, `count=${(html.match(/data-key="/g) || []).length}`],
@@ -30,7 +55,7 @@ const checks = [
   ['CSS 里没有 superagent 样式', !css.includes('sa-box') && !css.includes('saPill'), ''],
   ['网格恢复五栏（logs 在第 4 行）', /data-key="logs"\] \{\s*grid-column: 1 \/ -1;\s*grid-row: 4;/.test(css), ''],
 
-  // —— 插件管理真正可用
+  // —— 插件管理
   ['卸载会记进 disabledPlugins', config.includes('disabledPlugins') && main.includes('disabledPlugins'), ''],
   ['provision 提供 disablePlugins', provision.includes('function disablePlugins') && provision.includes('module.exports'), ''],
   ['启动时跳过被卸掉的随包插件', main.includes('filter((name) => !disabled.includes(name))'), ''],
@@ -43,7 +68,6 @@ const checks = [
 
   // —— 前几版修复仍在
   ['布局自动重载仍已移除', !plugin('dsh-theme-pack/lib/applier.browser.js').includes('location.reload'), ''],
-  ['增强座位补丁仍在', plugin('dsh-enhanced-model-support/lib/client.js').includes('DSH_PATCH_MODEL_SEAT_CHILDREN'), ''],
   ['重启图标仍有 S', (html.match(/>S<\/text>/g) || []).length === 2, ''],
   ['重载界面按钮仍在', html.includes('id="btnReloadUi"') && main.includes("ipcMain.handle('ui:reload'"), ''],
   ['悬浮窗按钮开/关切换', js.includes('api.closeBubble()') && !html.includes('btnLeaveBubble'), ''],

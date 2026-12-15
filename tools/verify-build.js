@@ -23,9 +23,10 @@ const PORT = 3098
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-function request(pathname, timeoutMs = 4000) {
+function request(pathname, cookie = '', timeoutMs = 4000) {
   return new Promise((resolve) => {
-    const req = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method: 'GET', timeout: timeoutMs }, (res) => {
+    const headers = cookie ? { cookie } : {}
+    const req = http.request({ host: '127.0.0.1', port: PORT, path: pathname, method: 'GET', headers, timeout: timeoutMs }, (res) => {
       let body = ''
       res.setEncoding('utf8')
       res.on('data', (chunk) => { body += chunk })
@@ -100,6 +101,8 @@ async function main() {
     openUiOnStart: false,
     stopServerOnQuit: true,
   }, null, 2))
+  // 自签 cookie 读的是 process.env.DSH_HOME/.credentials.yaml；父进程也要指向隔离 home。
+  process.env.DSH_HOME = HOME
   note(true, '已建立隔离运行环境', `端口 ${PORT}，全新 DSH_HOME`)
 
   // ---------- 3. 运行打包后的程序
@@ -118,28 +121,41 @@ async function main() {
   process.on('exit', cleanup)
 
   // ---------- 4. 等待服务就绪并验证路由
+  // DSH 0.3.0 起插件路由默认要求会话 cookie：从隔离 home 的 .credentials.yaml 自签
+  // （全新 home 的凭据文件由 DSH 启动后异步生成，这里轮询等待）。
+  const { mintSessionCookie } = require('../lib/auth-cookie')
+  let minted
+  for (let i = 0; i < 60 && !minted; i += 1) {
+    if (child.exitCode !== null) break
+    minted = mintSessionCookie('127.0.0.1', PORT)
+    if (!minted) await sleep(1000)
+  }
+  note(Boolean(minted), '可自签会话 cookie')
+  const cookie = minted ? `${minted.name}=${minted.value}` : ''
+
   let ready = false
   for (let i = 0; i < 90; i++) {
     await sleep(2000)
     if (child.exitCode !== null) break
-    const widget = await request('/dsh-pet/widget.js')
+    const widget = await request('/dsh-pet/widget.js', cookie)
     if (widget.status === 200) { ready = true; break }
   }
 
   note(child.exitCode === null, '打包程序保持运行', child.exitCode === null ? '' : `已退出 code=${child.exitCode}`)
   note(ready, `服务在端口 ${PORT} 就绪`)
 
-  const widget = await request('/dsh-pet/widget.js')
+  const widget = await request('/dsh-pet/widget.js', cookie)
   note(widget.status === 200, '挂件脚本可用', `/dsh-pet/widget.js -> ${widget.status}`)
-  const balance = await request('/dsh-pet/balance.json')
+  note((await request('/dsh-pet/widget.js')).status === 401, '无 cookie 时插件路由被拒（401）')
+  const balance = await request('/dsh-pet/balance.json', cookie)
   note(balance.status === 200, '挂件余额接口可用', `${balance.body || ''}`)
   // 挂件路由由客户端自己的 server 注册，比 Web UI 的 SPA 路由早得多：
   // 订阅插件启动时要刷新模型目录，UI 挂载会被拖后。所以这里必须重试，
   // 否则拿到的是「服务器已就绪但 UI 还没挂上」的 404，误判成回归。
-  let root = await request('/')
+  let root = await request('/', cookie)
   for (let i = 0; i < 15 && root.status === 404; i++) {
     await sleep(2000)
-    root = await request('/')
+    root = await request('/', cookie)
   }
   note(root.status === 401 || root.status === 200, 'DSH 主界面可响应', `GET / -> ${root.status}`)
 

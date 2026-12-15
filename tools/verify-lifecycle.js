@@ -137,12 +137,50 @@ async function main() {
     note(running.state === 'running', '状态变为 running', `pid=${running.pid}`)
     note(running.hasToken === true, '已捕获启动令牌', running.hasToken ? 'yes' : 'no')
 
-    const portUp = await probe(TEST_PORT)
+    // 0.3.0 起服务在打印启动令牌后可能还要几百毫秒才真正接受连接：轮询等待，别拿一次性探测当失败
+    let portUp = 0
+    for (let i = 0; i < 20 && portUp === 0; i += 1) {
+      await sleep(500)
+      portUp = await probe(TEST_PORT)
+    }
     note(portUp > 0, `端口 ${TEST_PORT} 可访问`, `HTTP ${portUp}`)
 
     // 3) 余额接口（挂件）
+    // 0.3.0 起插件路由要求会话 cookie：这里直接用与客户端相同的自签逻辑打 HTTP 探针，
+    // 期望「路由可达且返回 JSON」（隔离环境没配 DEEPSEEK_API_KEY，响应会是 ok:false 的 NO_KEY）。
+    let balanceRoute = { status: 0, body: '' }
+    try {
+      const { mintSessionCookie } = require('../lib/auth-cookie')
+      const minted = mintSessionCookie('127.0.0.1', TEST_PORT)
+      const cookie = minted ? `${minted.name}=${minted.value}` : ''
+      for (let i = 0; i < 10; i += 1) {
+        balanceRoute = await new Promise((resolve) => {
+          const req = http.request({
+            host: '127.0.0.1', port: TEST_PORT, path: '/dsh-pet/balance.json', method: 'GET',
+            headers: cookie ? { cookie } : {}, timeout: 3000,
+          }, (res) => {
+            let body = ''
+            res.setEncoding('utf8')
+            res.on('data', (chunk) => { body += chunk })
+            res.on('end', () => resolve({ status: res.statusCode || 0, body }))
+          })
+          req.on('timeout', () => { req.destroy(); resolve({ status: 0, body: '' }) })
+          req.on('error', () => resolve({ status: 0, body: '' }))
+          req.end()
+        })
+        if (balanceRoute.status === 200) break
+        await sleep(600)
+      }
+    } catch { /* 下面的断言会报出 */ }
+    let balanceJson = null
+    try { balanceJson = JSON.parse(balanceRoute.body) } catch { /* 非 JSON */ }
+    note(balanceRoute.status === 200 && balanceJson !== null, '余额接口可用（带 cookie）',
+      balanceRoute.status === 200
+        ? (balanceJson && balanceJson.ok ? `${balanceJson.currency || ''} ${balanceJson.totalBalance ?? ''}` : '路由可达 · 无密钥（NO_KEY）')
+        : `HTTP ${balanceRoute.status}`)
     const balance = await evaluate(send, `(async () => await window.dshClient.refreshBalance())()`)
-    note(Boolean(balance), '余额接口可用', balance ? `${balance.currency} ${balance.totalBalance}` : '无数据（挂件未加载）')
+    note(balance === null || typeof balance === 'object', '客户端 refreshBalance 调用不报错')
+    void balance
 
     // 4) 重启
     const restarted = await evaluate(send, `(async () => await window.dshClient.restart())()`)

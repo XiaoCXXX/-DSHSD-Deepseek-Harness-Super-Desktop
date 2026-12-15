@@ -280,7 +280,17 @@ if (!singleInstance) app.quit()
 
 function fetchJson(url, timeoutMs = 4000) {
   return new Promise((resolve) => {
-    const request = http.request(url, { method: 'GET', timeout: timeoutMs }, (response) => {
+    // DSH 0.3.0 起，插件注册的 HTTP 路由默认要求已认证（`auth: 'required'`）。
+    // 本地请求也需要带上我们自签的会话 cookie，否则会拿到 401。
+    const headers = {}
+    try {
+      const parsed = new URL(url)
+      const minted = mintSessionCookie(parsed.hostname, parsed.port ? Number(parsed.port) : 80)
+      if (minted) headers.cookie = `${minted.name}=${minted.value}`
+    } catch {
+      // 地址解析失败就不带 cookie：与升级前行为一致
+    }
+    const request = http.request(url, { method: 'GET', timeout: timeoutMs, headers }, (response) => {
       if (response.statusCode !== 200) {
         response.resume()
         return resolve(undefined)
@@ -1648,6 +1658,25 @@ function runPluginCommand({ mode, name, spec, bundled: installBundled }) {
       args = ['plugin', '--profile', PROFILE_NAME, 'update', name]
     } else if (mode === 'remove') {
       if (!name) return resolve({ ok: false, error: tr('plugins.needName'), code: 'need-name' })
+      // 随包插件由客户端直接复制进 profile（只写 bundles，没写进 dependencies），
+      // `dsh plugin remove` 走 pnpm 时会报「not in dependencies」而失败。
+      // 这种情况直接按客户端自己的摘除逻辑处理：从 bundles / patch / node_modules 摘掉，
+      // 还是随包插件的就记进 disabledPlugins（下次启动不再装回来）。
+      const declared = String(dependencies[name] || '')
+      const bundles = Array.isArray(manifest.dsh?.profile?.bundles) ? manifest.dsh.profile.bundles : []
+      if (!declared && bundles.includes(name)) {
+        try {
+          disablePlugins(dir, [name])
+        } catch {
+          // 目录被占用就先只改清单；下次启动的 ensureProfile 会再兜底
+        }
+        const disabled = new Set(config.all().disabledPlugins || [])
+        if (bundled) disabled.add(name)
+        config.patch({ disabledPlugins: [...disabled] })
+        pushState()
+        logger.info(tr('log.pluginRemovedDirectly', { name }))
+        return resolve({ ok: true, code: 0, direct: true })
+      }
       args = ['plugin', '--profile', PROFILE_NAME, 'remove', name]
     } else {
       return resolve({ ok: false, error: `未知操作：${mode}` })

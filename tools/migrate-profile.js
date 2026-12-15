@@ -1,6 +1,6 @@
 'use strict'
 
-// 把现有 web profile 迁移到 DSH 0.2.2-rc.5 可用的状态。
+// 把现有 web profile 迁移到当前随包 DSH（0.3.0-rc.2）可用的状态。
 //   node tools/migrate-profile.js [profileDir]
 //
 // 做三件事（全部可逆，改前留 .bak-migrate-<时间>）：

@@ -954,14 +954,21 @@ window.__ModuleLoader__.load({
 			slots.inject('conversation.input.model', () => {
 				const models = ctx.get('modelDirectories');
 				if (models === undefined) return () => {};
-				return slots.register({
+				// DSH 0.3.0 起，原生 model-selection 条目也会声明
+				// `conversation.input.model.label` / `.options` / `.pane` 三个子 slot，
+				// 而新版 slot 运行时规定「一个子 slot 只能有一个声明者」，重复声明会抛
+				// "is already declared"。我们的座位要渲染这三个子 slot（团队协作开关在
+				// options 里），所以由我们声明；原生条目由 vendor 补丁让路（见
+				// lib/vendor-patch.js 的 DSH_PATCH_SEAT_OWNERSHIP）。
+				// 极端情况下原生先声明成功：这里退回到不声明、让原生座位接管，避免整块崩掉。
+				const options = {
 					name: 'conversation.input.model',
 					priority: -2,
 					locale: NS,
-					// DSH_PATCH_MODEL_SEAT_CHILDREN 声明子 slot，否则智能体团队协作等注入无处附着
 					children: {
 						'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
-						'conversation.input.model.options': { kind: 'list', scope: 'session' }
+						'conversation.input.model.options': { kind: 'list', scope: 'session' },
+						'conversation.input.model.pane': { kind: 'keyed', scope: 'session' },
 					},
 					inject: (sessionId) => {
 						const directory = models.directoryFor(sessionId);
@@ -974,7 +981,14 @@ window.__ModuleLoader__.load({
 							rpc: connection.rpc
 						};
 					}
-				}, ModelSeatSlider);
+				};
+				try {
+					return slots.register(options, ModelSeatSlider);
+				} catch (error) {
+					// 原生条目抢先声明了同名子 slot：不硬抢，让原生座位渲染
+					if (String(error && error.message).includes('is already declared')) return () => {};
+					throw error;
+				}
 			});
 		}
 		//#endregion
