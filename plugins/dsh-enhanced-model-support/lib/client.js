@@ -139,6 +139,8 @@ window.__ModuleLoader__.load({
 .ths-description{color:var(--dsw-alias-label-caption);font-size:12px;line-height:16px}
 .ths-check{color:var(--dsw-alias-brand-primary);flex:none;display:flex;align-items:center}
 .ths-sliderPane{flex-direction:column;gap:8px;padding:10px 20px 14px;display:flex}
+.ths-detailPane{flex-direction:column;gap:8px;padding:8px 12px 12px;display:flex;min-height:0}
+.ths-detailBody{overflow:auto;min-height:0}
 .ths-sliderHeader{align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);display:flex}
 .ths-back{width:24px;height:24px;border:none;background:0 0;color:var(--dsw-alias-label-secondary);border-radius:6px;cursor:pointer;align-items:center;justify-content:center;display:flex;flex:none}
 .ths-back:hover{background:var(--dsw-alias-interactive-bg-hover)}
@@ -434,10 +436,18 @@ window.__ModuleLoader__.load({
 			const state = React.useSyncExternalStore((fn) => directory.subscribe(fn), () => directory.getSnapshot());
 			const [open, setOpen] = React.useState(false);
 			const [pane, setPane] = React.useState('root');
+			// 0.3.0 起，`conversation.input.model.options` 里的条目（如「智能体团队协作」）
+			// 只是一行入口：点了会调 owner 传进来的 `openPane({key,title})`，
+			// 由座位渲染 `conversation.input.model.pane` 的 keyed 条目来做真正的开关。
+			// 之前只把 options 渲染出来、没接 openPane，于是「显示着但点不动」。
+			const [detailPane, setDetailPane] = React.useState(null);
 			const [draft, setDraft] = React.useState(null);
 			const [pending, setPending] = React.useState(null);
 			const [dragging, setDragging] = React.useState(false);
 			const [selectError, setSelectError] = React.useState(null);
+			// options 子 slot 里的条目（智能体团队协作）报错时会调 reportFailure：
+			// 它没有原生座位的 Toast，这里用一行错误文案代替。
+			const [detailError, setDetailError] = React.useState(null);
 			const [thumbWidth, setThumbWidth] = React.useState(32);
 			const [trackWidth, setTrackWidth] = React.useState(240);
 			const [maxPulse, setMaxPulse] = React.useState(0);
@@ -610,12 +620,23 @@ window.__ModuleLoader__.load({
 			const close = (restoreFocus) => {
 				setOpen(false);
 				setPane('root');
+				setDetailPane(null);
+				setDetailError(null);
 				setDraft(null);
 				setPending(null);
 				setSelectError(null);
 				setDragging(false);
 				draftRef.current = null;
 				if (restoreFocus) queueMicrotask(() => triggerRef.current?.focus());
+			};
+			// options 子 slot 的条目通过 openPane 要求展开一个详情面板
+			// （0.3.0 的原生座位就是这么做的：conversation.input.model.pane 的 keyed 条目）。
+			const openDetailPane = (request) => {
+				if (request === null || typeof request !== 'object') return;
+				setDetailPane({ key: String(request.key ?? ''), title: request.title === undefined ? '' : String(request.title) });
+				setDetailError(null);
+				setSelectError(null);
+				setPane('detail');
 			};
 			const moveFocus = (offset) => {
 				const items = itemRefs.current.filter((item) => item !== null);
@@ -807,7 +828,9 @@ window.__ModuleLoader__.load({
 								const slotted = renderSlot('conversation.input.model.options', {
 									locked: Boolean(locked || busy),
 									dismiss: () => close(),
-									reportFailure: (message) => setSelectError(String(message))
+									reportFailure: (message) => setDetailError(String(message)),
+									// 0.3.0 起这里是一行入口（如「智能体团队协作」），点击后要求座位打开对应的 pane
+									openPane: openDetailPane
 								});
 								return slotted === undefined ? null : slotted;
 							} catch {
@@ -922,6 +945,38 @@ window.__ModuleLoader__.load({
 								currentEffort?.description !== undefined && React.createElement('span', { key: 'd', className: 'ths-sliderDesc' }, currentEffort.description)
 							])
 						]
+					]),
+					// 0.3.0：conversation.input.model.options 的点开项在此渲染
+					// （当前唯一来源是 agent-team 的「智能体团队协作」，keyed 条目 key='agent-team'）。
+					pane === 'detail' && detailPane !== null && React.createElement('div', { key: 'detail', className: 'ths-detailPane' }, [
+						React.createElement('div', { key: 'header', className: 'ths-sliderHeader' }, [
+							React.createElement('button', {
+								key: 'back',
+								ref: itemRef(),
+								type: 'button',
+								className: 'ths-back',
+								'aria-label': t('back.label'),
+								onClick: () => { setDetailError(null); setPane('root'); }
+							}, React.createElement(IconChevronDown, {})),
+							React.createElement('span', { key: 'title' }, detailPane.title)
+						]),
+						detailError !== null && React.createElement('div', { key: 'error', className: 'ths-error' }, [
+							React.createElement('span', { key: 'm' }, detailError)
+						]),
+						React.createElement('div', { key: 'body', className: 'ths-detailBody scrollable' }, (() => {
+							if (renderSlot === undefined) return null;
+							try {
+								const slotted = renderSlot('conversation.input.model.pane', {
+									locked: Boolean(locked || busy),
+									dismiss: () => close(),
+									reportFailure: (message) => setDetailError(String(message))
+								}, { entryKey: detailPane.key });
+								return slotted === undefined ? null : slotted;
+							} catch {
+								// 子 slot 不可用不能拖垮模型座位。
+								return null;
+							}
+						})())
 					])
 				])
 			]);

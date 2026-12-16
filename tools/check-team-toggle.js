@@ -28,7 +28,14 @@ async function main() {
 
   const win = new BrowserWindow({ show: false, width: 1440, height: 900 })
   await win.loadURL(`http://127.0.0.1:${port}/`)
-  await new Promise((resolve) => setTimeout(resolve, 8000))
+  // 全新实例上工作区与会话列表是异步加载的，座位（.ths-trigger）可能要等十几秒才出现：
+  // 固定 sleep 8s 在刚启动的服务上会误判成「座位不存在」。
+  let seatReady = false
+  for (let i = 0; i < 45 && !seatReady; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    seatReady = await win.webContents.executeJavaScript(`Boolean(document.querySelector('.ths-trigger'))`).catch(() => false)
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1500))
 
   const report = await win.webContents.executeJavaScript(`(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,6 +49,7 @@ async function main() {
       await wait(900);
       const menu = document.querySelector('.ths-menu');
       const slot = document.querySelector('.ths-modelOptionsSlot');
+      // 0.3.0 起这里是一行入口：点开应渲染 conversation.input.model.pane（keyed）里的开关。
       const info = {
         label,
         seatText: seat.innerText.replace(/\\s+/g, ' ').slice(0, 60),
@@ -50,6 +58,22 @@ async function main() {
         slotHtml: slot ? slot.innerHTML.slice(0, 300) : null,
         found: Boolean(menu && teamText.some((t) => menu.innerText.includes(t))),
       };
+      const entry = slot ? slot.querySelector('button') : null;
+      if (entry && info.found) {
+        entry.click();
+        await wait(1000);
+        const pane = document.querySelector('[data-slot="conversation.input.model.pane"]');
+        const sw = pane ? pane.querySelector('[role="switch"]') : null;
+        info.pane = {
+          opened: Boolean(pane),
+          switchFound: Boolean(sw),
+          checked: sw ? sw.getAttribute('aria-checked') : null,
+          disabled: sw ? sw.disabled : null,
+        };
+        // 退回根菜单再收起
+        const back = document.querySelector('.ths-detailPane .ths-back');
+        if (back) { back.click(); await wait(500); }
+      }
       seat.click();
       await wait(400);
       return info;
@@ -73,14 +97,18 @@ async function main() {
       out.sessionSkipped = true;
     }
     out.found = out.landing.found || Boolean(out.session && out.session.found);
+    out.toggleReady = Boolean(
+      (out.landing.pane && out.landing.pane.opened && out.landing.pane.switchFound && out.landing.pane.disabled === false)
+      || (out.session && out.session.pane && out.session.pane.opened && out.session.pane.switchFound && out.session.pane.disabled === false)
+    );
     return out;
   })()`)
 
   console.log(JSON.stringify(report, null, 2))
-  app.quit()
+  app.exit(report && report.toggleReady ? 0 : 1)
 }
 
 app.whenReady().then(main).catch((error) => {
   console.error('check failed:', error && error.message)
-  app.quit()
+  app.exit(2)
 })

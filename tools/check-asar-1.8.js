@@ -1,5 +1,5 @@
 'use strict'
-// 校验 1.8.0 打包产物（DSH 0.3.0-rc.2 + Electron 45）：
+// 校验 1.8.x 打包产物（DSH 0.3.0-rc.2 + Electron 45）：
 //   - 随包内核版本正确、运行时补丁都已应用
 //   - 0.3.0 适配点都在（模型座位归属、路由鉴权 cookie、cordis.patch.yml 修复）
 //   - Superagent 已移除、插件管理与前几版修复保留
@@ -39,6 +39,7 @@ const checks = [
 
   // —— 0.3.0 适配
   ['增强插件声明了三个子 slot 并容忍重复声明', plugin('dsh-enhanced-model-support/lib/client.js').includes("'conversation.input.model.options'") && plugin('dsh-enhanced-model-support/lib/client.js').includes('is already declared'), ''],
+  ['座位把 options 的 openPane 接到 pane 子 slot（团队协作可开关）', plugin('dsh-enhanced-model-support/lib/client.js').includes('openPane: openDetailPane') && plugin('dsh-enhanced-model-support/lib/client.js').includes("'conversation.input.model.pane'") && plugin('dsh-enhanced-model-support/lib/client.js').includes('entryKey: detailPane.key'), ''],
   ['路由鉴权：fetchJson 带自签 cookie', main.includes('mintSessionCookie(parsed.hostname') && main.includes('headers.cookie'), ''],
   ['cordis.patch.yml 空数组占位已修', provision.includes('repairEmptyArrayPlaceholder') && provision.includes("body === '[]'"), ''],
   ['vendor 补丁 4 已注册', vendorPatch.includes('patchModelSeatOwnership') && vendorPatch.includes("run('model-seat-ownership'"), ''],

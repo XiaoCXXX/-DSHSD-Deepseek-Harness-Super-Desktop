@@ -51,7 +51,7 @@ of the uninstall entry.
 ### 1.2 Installation procedure
 
 1. Download `DSHSD-Setup-<version>.exe` from [Releases](../../releases). The current version is
-   `1.8.0-dsh0.3.0-rc.2`.
+   `1.8.1-dsh0.3.0-rc.2`.
 2. Run it. The default target is under the current user's profile, so Windows shows **no UAC
    prompt**; choosing a protected directory such as `Program Files` makes the setup re-launch
    itself elevated, and only then is approval required.

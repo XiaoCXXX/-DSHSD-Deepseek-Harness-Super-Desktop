@@ -43,7 +43,7 @@ DSH 桌面客户端是 **DeepSeek Harness（DSH）** 的 Windows 桌面宿主程
 
 ### 1.2 安装步骤
 
-1. 从 [Releases](../../releases) 下载 `DSHSD-Setup-<版本>.exe`，当前版本为 `1.8.0-dsh0.3.0-rc.2`。
+1. 从 [Releases](../../releases) 下载 `DSHSD-Setup-<版本>.exe`，当前版本为 `1.8.1-dsh0.3.0-rc.2`。
 2. 运行安装程序。默认装到当前用户目录，**不会弹 UAC**；若把安装位置改到 `Program Files`
    之类的受保护目录，安装程序会以管理员身份重新启动自身，此时才需要批准提权。
 3. 安装完成后，可按勾选创建 **DSHSD** 桌面 / 开始菜单快捷方式，并在「应用和功能」中登记卸载项。
