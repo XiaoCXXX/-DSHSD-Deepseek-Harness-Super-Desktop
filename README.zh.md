@@ -429,7 +429,7 @@ Node 模式承载 DSH，但它会留在 DSH 进程环境中并被继承。其后
 
 ## 七、第三方组件与许可
 
-本项目自身代码以 MIT 协议发布。构建产物分发以下第三方组件，均为 MIT 协议：
+本项目自身代码以 Anti-Capitalist Software License v1.4 发布（https://anticapitalist.software/）。构建产物分发以下第三方组件，均为 MIT 协议：
 
 | 组件 | 许可 | 来源 |
 |---|---|---|
@@ -450,7 +450,7 @@ Node 模式承载 DSH，但它会留在 DSH 进程环境中并被继承。其后
 
 ## 八、许可证
 
-本项目以 [MIT License](LICENSE) 发布。
+本项目以 [Anti-Capitalist Software License v1.4](LICENSE) 发布（https://anticapitalist.software/）。
 
 安装包内随包分发的第三方组件（DeepSeek Harness、小鲸鱼余额挂件、Electron）同样为 MIT 协议，各自
 的版权声明见其自身的 `LICENSE` 文件。

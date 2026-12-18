@@ -29,7 +29,7 @@
     "verify:plugins": "node tools/verify-plugins.js"
   },
   "author": "",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "app-builder-bin": "^4.2.0",
     "electron": "^45.7.0",
