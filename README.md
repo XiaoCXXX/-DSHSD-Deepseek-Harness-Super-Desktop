@@ -489,8 +489,7 @@ separate `node.exe`, at a cost of approximately 80 MB.
 
 ## 7. Third-party components and licenses
 
-This project's own code is released under the Anti-Capitalist Software License v1.4
-(https://anticapitalist.software/). The build distributes the following
+This project's own code is released under the MIT License. The build distributes the following
 third-party components, all under MIT:
 
 | Component | License | Source |
@@ -513,8 +512,7 @@ through `.gitignore` and the material is fetched by `npm run stage` at build tim
 
 ## 8. License
 
-Released under the [Anti-Capitalist Software License v1.4](LICENSE) — see
-https://anticapitalist.software/.
+Released under the [MIT License](LICENSE).
 
 The third-party components distributed inside the installer — DeepSeek Harness, the whale balance
 widget and Electron — are likewise MIT licensed; see their own `LICENSE` files for the respective
